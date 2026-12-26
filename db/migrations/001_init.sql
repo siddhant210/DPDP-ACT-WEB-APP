@@ -269,6 +269,7 @@ CREATE TABLE processor_tasks (
   principal_id uuid NOT NULL,
   kind text NOT NULL CHECK (kind IN ('stop_processing','erase')),
   purpose_code text,
+  who_enc text, -- tells the vendor which person; cleared as soon as the vendor confirms
   created_at timestamptz NOT NULL DEFAULT now(),
   confirmed_at timestamptz,
   confirmed_by uuid,

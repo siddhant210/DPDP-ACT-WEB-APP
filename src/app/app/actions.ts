@@ -192,7 +192,7 @@ export const saveVendor = staffAction('manage', async (s, form) => {
 export const confirmTask = staffAction('handle', async (s, form) => {
   const f = read({ vendor: id, kind: z.enum(['stop_processing', 'erase']) }, form)
   const n = await withOrg(s.orgId, async tx => {
-    const r = await tx.rows('UPDATE processor_tasks SET confirmed_at = now(), confirmed_by = $4 WHERE org_id = $1 AND processor_id = $2 AND kind = $3 AND confirmed_at IS NULL RETURNING id', [s.orgId, f.vendor, f.kind, s.userId])
+    const r = await tx.rows('UPDATE processor_tasks SET confirmed_at = now(), confirmed_by = $4, who_enc = NULL WHERE org_id = $1 AND processor_id = $2 AND kind = $3 AND confirmed_at IS NULL RETURNING id', [s.orgId, f.vendor, f.kind, s.userId])
     await audit(tx, s.orgId, by(s), 'vendor.confirmed', `vendor:${f.vendor}`, { kind: f.kind, tasks: r.map(x => x.id) })
     return r.length
   })

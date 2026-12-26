@@ -26,6 +26,7 @@ These values came from published summaries of the DPDP Rules, 2025, not the Gaze
 **Open legal points**
 
 - After erasure, the consent history stays under a random id, without name or contact. Confirm that this meets both the duty to erase and the duty to prove consent (section 6(10)).
+- When someone is erased, their name and contact stay encrypted in the vendor's open task until you mark it confirmed. Without this the vendor would not know whom to erase. Confirm tasks promptly.
 - The Rules may require some data and logs to be kept for a year even after withdrawal. If so, set a legal hold or reject the erasure with that reason until the year ends.
 - A child who turns 18 is not moved to an adult record automatically.
 - Hindi wording and all templates need review by a fluent legal reader. The other 21 languages need translations before they can be offered.

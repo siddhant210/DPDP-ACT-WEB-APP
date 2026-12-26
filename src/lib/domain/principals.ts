@@ -57,10 +57,12 @@ export const touch = (tx: Tx, orgId: string, id: string) =>
 
 /** Asks every vendor who received data for these purposes to act, and tracks their confirmation. */
 export async function tellProcessors(tx: Tx, orgId: string, principalId: string, kind: 'stop_processing' | 'erase', codes: string[]) {
-  await tx.rows(`INSERT INTO processor_tasks (org_id, processor_id, principal_id, kind, purpose_code)
-    SELECT DISTINCT p.org_id, pr.id, $2::uuid, $3::text, CASE WHEN $3::text = 'erase' THEN NULL ELSE p.code END
+  const row = (await tx.one('SELECT * FROM principals WHERE org_id = $1 AND id = $2', [orgId, principalId]))!
+  const who = [row.external_ref, open(row.name_enc, orgId), addressOf(orgId, row)?.to].filter(Boolean).join(', ')
+  await tx.rows(`INSERT INTO processor_tasks (org_id, processor_id, principal_id, kind, purpose_code, who_enc)
+    SELECT DISTINCT p.org_id, pr.id, $2::uuid, $3::text, CASE WHEN $3::text = 'erase' THEN NULL ELSE p.code END, $5::text
     FROM purposes p JOIN processors pr ON pr.org_id = p.org_id AND pr.id = ANY(p.processor_ids)
-    WHERE p.org_id = $1 AND p.code = ANY($4)`, [orgId, principalId, kind, codes])
+    WHERE p.org_id = $1 AND p.code = ANY($4)`, [orgId, principalId, kind, codes, encrypt(who, orgId)])
 }
 
 export async function erasePrincipal(tx: Tx, orgId: string, id: string, actor: Actor, reason: string) {

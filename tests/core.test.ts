@@ -134,7 +134,8 @@ describe('rights', () => {
     const [row] = await owner('SELECT * FROM principals WHERE id = $1', [p.id])
     for (const k of ['name_enc', 'contact_enc', 'contact_hash', 'external_ref', 'nominee_enc']) expect(row[k]).toBeNull()
     expect(await owner('SELECT 1 FROM requests WHERE principal_id = $1 AND coalesce(details_enc, response_enc) IS NOT NULL', [p.id])).toEqual([])
-    expect(await owner(`SELECT 1 FROM processor_tasks WHERE principal_id = $1 AND kind = 'erase'`, [p.id])).toHaveLength(1)
+    const [task] = await owner(`SELECT who_enc FROM processor_tasks WHERE principal_id = $1 AND kind = 'erase'`, [p.id])
+    expect(decrypt(task.who_enc, a)).toContain(contact.value) // the vendor must know whom to erase
     await withOrg(a, async tx => {
       expect(await findByContact(tx, a, contact)).toBeUndefined()
       expect((await currentConsents(tx, a, p.id)).every(c => c.action !== 'granted')).toBe(true)
