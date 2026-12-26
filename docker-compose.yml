@@ -1,0 +1,8 @@
+# For trying the app on your own computer. Use a managed PostgreSQL in India for real customers.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: localonly, POSTGRES_DB: dpdp }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+volumes: { db: {} }
