@@ -10,7 +10,7 @@ export const DOCS = {
 } as const
 export type Doc = keyof typeof DOCS
 /** Change this whenever terms.md or dpa.md changes. Businesses are then asked to accept again. */
-export const LEGAL_VERSION = '1.0'
+export const LEGAL_VERSION = '1.1'
 export const MUST_ACCEPT: Doc[] = ['terms', 'dpa']
 
 export function document(doc: Doc) {

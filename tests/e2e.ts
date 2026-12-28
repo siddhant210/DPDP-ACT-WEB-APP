@@ -17,7 +17,7 @@ const mail: { to: string; subject: string; text: string }[] = []
 const watch = (p: ReturnType<typeof spawn>) => { let buf = ''; p.stdout!.on('data', d => { buf += d; const lines = buf.split('\n'); buf = lines.pop()!; for (const l of lines) l.startsWith('[message] ') ? mail.push(JSON.parse(l.slice(10))) : /error|failed/i.test(l) && console.log('server:', l) }); p.stderr!.on('data', d => console.log('server:', String(d).trim())) }
 const server = spawn('node_modules/.bin/next', ['start', '-p', String(PORT)], { env, detached: true }); watch(server)
 const worker = () => new Promise<void>(r => { const w = spawn('node_modules/.bin/tsx', ['--conditions=react-server', 'scripts/worker.ts', '--once'], { env }); watch(w); w.on('exit', () => r()) })
-const browser = await chromium.launch()
+const browser = await chromium.launch({ args: ['--test-third-party-cookie-phaseout'] }) // like browsers that block third-party cookies
 const problems: string[] = []
 const wait = async <T>(f: () => T | undefined | false): Promise<T> => { for (let i = 0; i < 100; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 100)) } throw new Error('timed out') }
 const step = (s: string) => console.log('✓', s)
@@ -73,7 +73,7 @@ try {
   const c = await enter(portal, '98765 43210')
   assert.equal(await c.locator('input[type=checkbox]:checked').count(), 0, 'nothing may be ticked in advance')
   await c.screenshot({ path: SHOTS + '/portal-phone.png', fullPage: true }); await noOverflow(c, 'portal')
-  await c.fill('[name=name]', 'Ravi Kumar'); await c.check('[name=who][value=adult]'); await c.check('[name=p_treatment]'); await c.check('[name=p_share_labs]')
+  await c.fill('[name=name]', 'Ravi Kumar'); await c.check('[name=who][value=adult]'); await c.fill('[name=birth]', '1990-05-01'); await c.check('[name=p_treatment]'); await c.check('[name=p_share_labs]')
   await c.click('text=Save my choices'); await c.waitForSelector('text=Your receipt is ready')
   await c.click('#done a'); await c.waitForSelector('text=Consent receipt'); await c.goBack()
   step('customer signs in with a code and gives consent; wrong code refused')
@@ -103,8 +103,41 @@ try {
   await worker(); assert.ok(mail.some(m => m.to === '+919876543210' && /stopped all messages/.test(m.text)))
   step('grievance answered and delivered')
 
+  // A vendor who is told by email and confirms with the link.
+  await staff.goto(URL_ + '/app/vendors'); await staff.click('summary:text("Edit")'); await staff.locator('details[open] [name=contact_email]').fill('privacy@labco.example'); await staff.locator('details[open] [name=notify]').selectOption('email'); await staff.locator('details[open] button:text("Save")').click(); await staff.waitForSelector('text=Saved.')
+  const ver = `${new Date().getUTCFullYear()}.2`
+  assert.ok((await api('', { ...who, notice_version: ver, choices: { share_labs: true } })).receipt_id); assert.ok((await api('/withdraw', { ...who, purposes: ['share_labs'] })).receipt_id)
+  await worker()
+  const told = await wait(() => mail.find(m => m.to === 'privacy@labco.example')); assert.ok(!/Ravi/.test(told.text))
+  const lab = await newPage(true); await lab.goto(told.text.match(/http\S+/)![0]); await lab.waitForSelector('text=Ravi Kumar'); await lab.screenshot({ path: SHOTS + '/vendor-link.png', fullPage: true }); await noOverflow(lab, 'vendor link')
+  await lab.click('text=Yes, all of these are done'); await lab.waitForSelector('text=Nothing is waiting'); assert.equal(await lab.locator('text=Ravi Kumar').count(), 0)
+  await lab.goto(lab.url().slice(0, -1) + (lab.url().endsWith('0') ? '1' : '0')); await lab.waitForSelector('text=This link does not work')
+  await staff.reload(); assert.equal(await staff.locator('text=Waiting for vendors').count(), 0)
+  step('vendor confirms from a private email link')
+
+  const teen = await enter(portal, 'teen@example.com')
+  await teen.fill('[name=name]', 'Teen'); await teen.check('[name=who][value=adult]'); await teen.fill('[name=birth]', `${new Date().getFullYear() - 15}-01-01`); await teen.click('text=Save my choices'); await teen.waitForSelector('text=You are under 18')
+  await teen.fill('[name=birth]', '1990-01-01'); await teen.click('text=Save my choices'); await teen.waitForSelector('text=A parent or guardian must do this')
+  step('someone under 18 is stopped, and cannot retry with another date')
+
+  await staff.goto(URL_ + '/app/data'); await staff.click('button:text("Add the usual places")'); await staff.waitForSelector('text=Patient records software')
+  const add = staff.locator('.card', { hasText: 'Add a place' }); await add.locator('[name=name]').fill('Reception register'); await add.locator('summary').click(); await add.locator('details textarea').fill('patient_name,mobile,religion'); await add.locator('text=Add these').click()
+  assert.equal(await add.locator('[name=data_items]').inputValue(), 'Name, Mobile number, Religion or caste')
+  await add.locator('[name=purposes]').first().check(); await add.locator('button:text("Add place")').click(); await staff.waitForSelector('text=/Reception register.*holds.*Religion or caste/')
+  await staff.screenshot({ path: SHOTS + '/datamap.png', fullPage: true })
+  step('data map: usual places, headings check and gaps')
+
+  await staff.goto(URL_ + '/app/notice/ta')
+  for (const x of await staff.locator('main form input:not([type=hidden]):not([type=checkbox]), main form textarea').all()) if (!await x.inputValue()) await x.fill('தமிழ்')
+  await staff.click('text=Save draft'); await staff.waitForSelector('text=Saved as a draft'); await staff.goto(URL_ + '/app/notice'); assert.equal(await staff.locator('p:has-text("Languages in the next version") >> text=தமிழ்').count(), 0)
+  await staff.goto(URL_ + '/app/notice/ta'); await staff.check('[name=reviewed]'); await staff.click('text=Save draft'); await staff.waitForSelector('text=Saved as a draft')
+  await staff.goto(URL_ + '/app/notice'); await staff.click('text=Publish new version'); await staff.waitForSelector('text=is live')
+  const tam = await newPage(true); await tam.goto(portal + '?lang=ta'); await tam.waitForSelector('text=உங்கள் தரவு, உங்கள் தேர்வு'); await tam.screenshot({ path: SHOTS + '/portal-tamil.png' }); await noOverflow(tam, 'tamil')
+  step('Tamil opens only after a fluent speaker confirms it')
+
   const mum = await enter(portal, 'mum@example.com')
-  await mum.fill('[name=name]', 'Meera'); await mum.check('[name=who][value=child]'); await mum.fill('[name=person_name]', 'Little Tara'); await mum.fill('[name=relationship]', 'Mother'); await mum.check('[name=declare]')
+  await mum.fill('[name=name]', 'Meera'); await mum.check('[name=who][value=child]'); await mum.fill('[name=person_name]', 'Little Tara'); await mum.fill('[name=relationship]', 'Mother'); await mum.check('[name=declare]'); await mum.fill('[name=birth]', '1990-01-01')
+  await mum.click('text=Save my choices'); await mum.waitForSelector('text=18 or older'); await mum.fill('[name=birth]', `${new Date().getFullYear() - 8}-01-01`)
   await mum.check('[name=p_treatment]'); await mum.click('text=Save my choices'); await mum.waitForSelector('text=We must check that you are the parent')
   assert.equal(await mum.locator('[name=p_marketing]').count(), 0)
   await staff.goto(URL_ + '/app/people?show=guardians'); await staff.click('text=Little Tara'); await staff.waitForSelector('text=Check the guardian')
@@ -147,8 +180,22 @@ try {
   const site = await c.context().newPage(); await site.goto('http://localhost:3112')
   const [pop] = await Promise.all([site.waitForEvent('popup'), site.click('text=Privacy choices')])
   await pop.check('[name=p_reminders]'); await pop.click('text=Save my choices'); await site.waitForFunction(() => /^[0-9a-f-]{36}$/.test(document.title))
-  shop.close(); shop.closeAllConnections()
   step('website button reports the saved choice')
+
+  // The whole form inside another website. First from a website that was not approved.
+  const inline = createServer((_, r) => { r.setHeader('content-type', 'text/html'); r.end(`<h1>Shop</h1><script src="${URL_}/widget.js" data-org="${portal.split('/').pop()}" data-mode="inline"></script><script>addEventListener('dpdp:consent',e=>document.title=e.detail.receipt)</script>`) }).listen(3113, '127.0.0.1')
+  const spare = problems.length, visitor = await newPage(true)
+  await visitor.goto('http://evil.localhost:3113'); await new Promise(r => setTimeout(r, 1500)); assert.equal(await visitor.frameLocator('iframe').locator('[name=contact]').count(), 0, 'must not be framed'); problems.length = spare
+  await staff.goto(URL_ + '/app/developers'); await staff.fill('[name=origins]', 'http://localhost:3112\nhttp://shop.localhost:3113'); await staff.click('text=Save websites'); await staff.waitForSelector('text=Saved.')
+  await new Promise(r => setTimeout(r, 31_000)) // the list of approved websites is remembered for 30 seconds
+  await visitor.goto('http://shop.localhost:3113'); const f = visitor.frameLocator('iframe'), from = mail.length
+  await f.locator('[name=contact]').fill('inline@example.com'); await f.locator('#code button').click(); await f.locator('[name=code]').waitFor()
+  await f.locator('[name=code]').fill((await wait(() => mail.slice(from).find(x => /is your code/.test(x.text)))).text.slice(0, 6)); await f.locator('#code button').click()
+  await f.locator('[name=name]').fill('Inline Person'); await f.locator('[name=who][value=adult]').check(); await f.locator('[name=birth]').fill('1985-01-01'); await f.locator('[name=p_treatment]').check(); await f.locator('text=Save my choices').click()
+  await visitor.waitForFunction(() => /^[0-9a-f-]{36}$/.test(document.title)); assert.ok(await visitor.evaluate(() => document.querySelector('iframe')!.offsetHeight > 1000), 'the frame grows'); await noOverflow(visitor, 'inline form')
+  await visitor.screenshot({ path: SHOTS + '/inline.png' })
+  for (const x of [shop, inline]) { x.close(); x.closeAllConnections() }
+  step('whole form works inside an approved website, and only there')
 
   await staff.goto(URL_ + '/app/audit'); await staff.waitForSelector('text=Every entry is linked and unchanged')
   for (const [path, name] of [['/', 'home'], ['/app', 'overview'], ['/app/purposes', 'purposes'], ['/app/people', 'people'], ['/app/assessments', 'assessments'], ['/app/team', 'team'], ['/app/billing', 'billing'], ['/app/agreements', 'agreements'], ['/app/notice', 'notice'], ['/app/notice/ta', 'tamil'], ['/platform', 'platform'], ['/legal/dpa', 'dpa']]) {

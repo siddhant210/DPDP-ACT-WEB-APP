@@ -30,7 +30,7 @@ async function createOrg(userId: string, f: { business: string; legal_name: stri
   const base = f.business.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'business'
   const slug = `${base}-${newToken().replace(/[^a-z0-9]/gi, '').slice(0, 6).toLowerCase()}`
   const tpl = INDUSTRIES[f.industry]
-  const org = (await control.one(`INSERT INTO organisations (slug, name, legal_name, industry, allow_children, contact_name, contact_email) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+  const org = (await control.one(`INSERT INTO organisations (slug, name, legal_name, industry, allow_children, age_check, contact_name, contact_email) VALUES ($1,$2,$3,$4,$5,$5,$6,$7) RETURNING id`,
     [slug, f.business, f.legal_name, f.industry, !!tpl.children, f.name, userEmail]))!.id as string
   await control.rows(`INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,'owner')`, [org, userId])
   await acceptAgreements(org, userId, f.name, f.title, ip)

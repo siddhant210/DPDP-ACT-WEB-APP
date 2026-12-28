@@ -12,7 +12,10 @@ export async function portalOrg(slug: string) {
 }
 const cookieName = (org: Row) => `portal_${org.id.slice(0, 8)}`
 export async function setPortalCookie(org: Row, token: string) {
-  (await cookies()).set(cookieName(org), token, { httpOnly: true, secure: isProd, sameSite: 'lax', path: `/p/${org.slug}`, maxAge: 3600 })
+  (await cookies()).set(cookieName(org), token, org.allowed_origins.length
+    // Lets the form work inside the business's approved websites. Partitioned: the browser keeps it separate for each website.
+    ? { httpOnly: true, secure: true, sameSite: 'none', partitioned: true, path: `/p/${org.slug}`, maxAge: 3600 }
+    : { httpOnly: true, secure: isProd, sameSite: 'lax', path: `/p/${org.slug}`, maxAge: 3600 })
 }
 export async function portalToken(org: Row) { return (await cookies()).get(cookieName(org))?.value }
 export interface Visitor { contact: Contact; hash: string }

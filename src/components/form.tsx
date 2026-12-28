@@ -50,7 +50,17 @@ export function PrintButton({ label }: { label: string }) { return <button class
 
 /** Tells the business's own page (if it opened this window) that choices changed. Only its approved origins can hear it. */
 export function TellOpener({ origins, receipt }: { origins: string[]; receipt: string | null }) {
-  useEffect(() => { if (receipt && window.opener) for (const o of origins) window.opener.postMessage({ type: 'consent.updated', receipt }, o) }, [origins, receipt])
+  const to = origins.join(' ')
+  useEffect(() => {
+    const page: Window | null = window.parent !== window ? window.parent : window.opener
+    if (receipt && page) for (const o of to.split(' ').filter(Boolean)) page.postMessage({ type: 'consent.updated', receipt }, o)
+  }, [to, receipt])
+  useEffect(() => { // inside another website, the frame grows to fit
+    if (window.parent === window) return
+    const tell = () => { for (const o of to.split(' ').filter(Boolean)) window.parent.postMessage({ type: 'consent.height', height: document.body.scrollHeight + 8 }, o) }
+    const w = new ResizeObserver(tell); w.observe(document.body); tell()
+    return () => w.disconnect()
+  }, [to])
   return null
 }
 export function LangPicker({ value, options, label }: { value: string; options: [string, string][]; label: string }) {

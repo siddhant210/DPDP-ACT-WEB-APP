@@ -1,7 +1,7 @@
 import 'server-only'
 import { randomInt } from 'node:crypto'
 import { audit, type Actor, type Row, type Tx } from '../db'
-import { encrypt } from '../crypto'
+import { encrypt, open } from '../crypto'
 import { UserError } from '../errors'
 import { queueMessage } from '../messages'
 import { APP_URL } from '../config'
@@ -64,7 +64,7 @@ export async function accessSummary(tx: Tx, orgId: string, principalId: string) 
   const state = new Map(consents.map(c => [c.purpose_code, c]))
   return {
     generated_at: new Date().toISOString(),
-    person: { name: p.name, contact: p.contact, category: row.category, guardian: p.guardian, nominee: p.nominee, language: row.language, recorded_since: row.created_at },
+    person: { name: p.name, contact: p.contact, category: row.category, date_of_birth: open(row.birth_enc, orgId), guardian: p.guardian, nominee: p.nominee, language: row.language, recorded_since: row.created_at },
     processing: purposes.filter(x => x.legal_basis === 'legitimate_use' || state.has(x.code)).map(x => ({
       purpose: x.name, description: x.description, data: x.data_items, basis: x.legal_basis === 'consent' ? 'Your consent' : `Legitimate use, section ${x.legitimate_use_clause}`,
       status: state.get(x.code)?.action ?? 'in use', since: state.get(x.code)?.created_at ?? null, shared_with: x.recipients })),

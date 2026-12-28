@@ -5,6 +5,8 @@ import { deliver, queueMessage } from '../messages'
 import { APP_URL } from '../config'
 import { postWebhook } from './webhooks'
 import { addressOf, erasePrincipal } from './principals'
+import { tellVendors } from './vendors'
+import { ageOf } from '../age'
 
 const SYSTEM = { type: 'system', id: 'worker' } as const
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200)
@@ -66,6 +68,22 @@ export async function runRetention(orgId: string) {
   })
 }
 
+/** A guardian's consent should not simply continue for an adult. The business and the guardian are told once. */
+export async function noticeAdults(orgId: string) {
+  await withOrg(orgId, async tx => {
+    const org = (await tx.one('SELECT name, slug FROM organisations WHERE id = $1', [orgId]))!
+    const kids = await tx.rows(`SELECT * FROM principals WHERE org_id = $1 AND category = 'child' AND erased_at IS NULL AND birth_enc IS NOT NULL AND adult_notice_at IS NULL FOR UPDATE SKIP LOCKED`, [orgId])
+    for (const row of kids) {
+      if (ageOf(decrypt(row.birth_enc, orgId)) < 18) continue
+      await tx.rows('UPDATE principals SET adult_notice_at = now() WHERE org_id = $1 AND id = $2', [orgId, row.id])
+      const address = addressOf(orgId, row)
+      if (address) await queueMessage(tx, orgId, row.id, 'turned_18', { ...address, subject: `${org.name}: consent is now needed from the person`,
+        text: `A person whose data you manage with ${org.name} is now 18. Please ask them to give or refuse consent with their own email or mobile: ${APP_URL}/p/${org.slug}\n\nAfter that you can withdraw the consent you gave for them on the same page.` })
+      await audit(tx, orgId, SYSTEM, 'principal.turned_18', `principal:${row.id}`)
+    }
+  })
+}
+
 export async function dailyDigest(orgId: string) {
   await withOrg(orgId, async tx => {
     const o = (await tx.one('SELECT name, contact_email FROM organisations WHERE id = $1', [orgId]))!
@@ -75,9 +93,10 @@ export async function dailyDigest(orgId: string) {
       (SELECT count(*) FROM breaches WHERE org_id = $1 AND closed_at IS NULL AND (board_detailed_at IS NULL OR principals_notified_at IS NULL)) AS breaches,
       (SELECT count(*) FROM principals WHERE org_id = $1 AND guardian_status = 'pending' AND erased_at IS NULL) AS guardians,
       (SELECT count(*) FROM processors WHERE org_id = $1 AND active AND contract_expires_on < current_date + 30) AS contracts,
-      (SELECT count(*) FROM processor_tasks WHERE org_id = $1 AND confirmed_at IS NULL AND created_at < now() - interval '7 days') AS vendors`, [orgId]))!
+      (SELECT count(*) FROM processor_tasks WHERE org_id = $1 AND confirmed_at IS NULL AND created_at < now() - interval '7 days') AS vendors,
+      (SELECT count(*) FROM principals WHERE org_id = $1 AND adult_notice_at IS NOT NULL AND erased_at IS NULL) AS adults`, [orgId]))!
     const lines = [[c.late, 'request(s) are overdue'], [c.soon, 'request(s) are due within 5 days'], [c.breaches, 'breach(es) still need a report or notices'], [c.guardians, 'guardian check(s) are waiting'],
-      [c.contracts, 'vendor contract(s) have expired or expire within 30 days'], [c.vendors, 'vendor confirmation(s) are more than 7 days old']].filter(([n]) => n > 0).map(([n, s]) => `- ${n} ${s}`)
+      [c.contracts, 'vendor contract(s) have expired or expire within 30 days'], [c.vendors, 'vendor confirmation(s) are more than 7 days old'], [c.adults, 'child record(s) are now 18: get their own consent, then erase the old record']].filter(([n]) => n > 0).map(([n, s]) => `- ${n} ${s}`)
     if (lines.length) await queueMessage(tx, orgId, null, 'digest', { channel: 'email', to: o.contact_email, subject: `${o.name}: privacy work waiting`, text: `${lines.join('\n')}\n\n${APP_URL}/app` })
   })
 }
@@ -93,13 +112,13 @@ export async function cleanUp(orgId: string) {
 export async function tick() {
   const orgs = await control.rows('SELECT id FROM organisations WHERE suspended_at IS NULL')
   for (const { id } of orgs) {
-    for (const job of [sendMessages, sendWebhooks]) try { await job(id) } catch (e) { console.error('job failed', job.name, id, reason(e)) }
+    for (const job of [tellVendors, sendMessages, sendWebhooks]) try { await job(id) } catch (e) { console.error('job failed', job.name, id, reason(e)) }
     const day = new Date().toISOString().slice(0, 10)
     // Claim the daily run once across all workers.
     const claim = (n: string, hours: number) => control.one(`INSERT INTO rate_limits (key, count, resets_at) VALUES ($1, 1, now() + make_interval(hours => $2))
       ON CONFLICT (key) DO UPDATE SET resets_at = excluded.resets_at WHERE rate_limits.resets_at < now() RETURNING key`, [`job:${n}:${id}`, hours])
     try { if (await claim('hourly', 1)) await runRetention(id) } catch (e) { console.error('retention failed', id, reason(e)) }
-    try { if (await claim(`digest:${day}`, 48)) { await dailyDigest(id); await cleanUp(id) } } catch (e) { console.error('digest failed', id, reason(e)) }
+    try { if (await claim(`digest:${day}`, 48)) { await noticeAdults(id); await dailyDigest(id); await cleanUp(id) } } catch (e) { console.error('digest failed', id, reason(e)) }
   }
   await control.rows(`DELETE FROM rate_limits WHERE resets_at < now() - interval '1 day'`)
   await control.rows('DELETE FROM sessions WHERE expires_at < now()')

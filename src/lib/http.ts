@@ -21,3 +21,7 @@ export async function rateLimit(name: string, id: string, max: number, seconds: 
     RETURNING count`, [`${name}:${keyedHash(id)}`, seconds])
   if (row!.count > max) throw new UserError('Too many attempts. Please wait and try again.', 429)
 }
+
+/** Remembers something for a short time, without storing who it is about. */
+export const flag = (key: string, seconds: number) => control.rows(`INSERT INTO rate_limits (key, count, resets_at) VALUES ($1, 1, now() + make_interval(secs => $2)) ON CONFLICT (key) DO UPDATE SET resets_at = excluded.resets_at`, [keyedHash('flag', key), seconds])
+export const flagged = async (key: string) => !!await control.one('SELECT 1 FROM rate_limits WHERE key = $1 AND resets_at > now()', [keyedHash('flag', key)])

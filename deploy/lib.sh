@@ -5,7 +5,15 @@ umask 077
 dc() { docker compose "$@"; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\n\033[31mSTOP: %s\033[0m\n' "$*" >&2; exit 1; }
+keep_logs() { # the Rules ask for at least one year of logs
+  [ -d /run/systemd/system ] || return 0
+  mkdir -p /etc/systemd/journald.conf.d /var/log/journal
+  printf '[Journal]\nStorage=persistent\nMaxRetentionSec=400day\nSystemMaxUse=15G\nSystemKeepFree=5G\nRateLimitBurst=0\n' > /etc/systemd/journald.conf.d/consentdesk.conf
+  chmod 755 /etc/systemd/journald.conf.d; chmod 644 /etc/systemd/journald.conf.d/consentdesk.conf
+  systemctl restart systemd-journald
+}
 start_app() {
+  keep_logs
   say "Building the app. This takes several minutes the first time."
   dc build web
   dc up -d --wait db

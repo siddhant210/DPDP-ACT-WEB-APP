@@ -10,6 +10,7 @@ import { smsEnabled } from '@/lib/messages'
 import { Form, LangPicker, TellOpener } from '@/components/form'
 import { checkCode, leave, newRequest, savePerson, sendCode, withdrawAll } from './actions'
 
+const checkUrl = (base: string, id: string) => { const u = new URL(base); u.searchParams.set('principal_id', id); return u.href }
 type T = ReturnType<typeof translator>
 const day = (d: Date | string, lang: string) => new Date(d).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' })
 
@@ -43,7 +44,7 @@ export default async function Portal({ params, searchParams }: { params: Promise
   const Text = <><p>{c.intro[lang]}</p></>
   const Rest = <>
     {other.length > 0 && <><h2>{t('noConsent')}</h2>{other.map(p => <Purpose key={p.code} p={p} lang={lang} t={t} />)}</>}
-    <p>{t('withdrawHow')}</p><p>{t('rightsHow')}</p><p>{t('boardHow')} <a href={c.business.board_complaint_url} rel="noreferrer">{c.business.board_complaint_url}</a></p>
+    <p>{t('withdrawHow')}</p><p>{t('rightsHow')}</p><p>{t('boardHow')} <a href={c.business.board_complaint_url} target="_blank" rel="noreferrer">{c.business.board_complaint_url}</a></p>
     <p>{t('contactHow')} {c.business.contact_name}{c.business.contact_is_dpo && ` (${t('dpo')})`}, <a href={`mailto:${c.business.contact_email}`}>{c.business.contact_email}</a> {c.business.contact_phone}</p>
     <small>{c.business.legal_name}, {c.business.address}</small>
   </>
@@ -64,7 +65,7 @@ export default async function Portal({ params, searchParams }: { params: Promise
       <div className="row between" style={{ marginBottom: 14 }}><span>{mask(v.contact.value)}</span><Form action={leave} submit={t('signOut')} tone="plain" hidden={hidden} /></div>
       {data.people.length > 0 && <div className="card"><h2>{t('people')}</h2><div className="row">{data.people.map(p => <a key={p.id} className={`btn ${p.id === sel?.id ? '' : 'plain'}`} href={`?lang=${lang}&for=${p.id}`}>{p.name}</a>)}<a className={`btn ${sel ? 'plain' : ''}`} href={`?lang=${lang}&for=new`}>+ {t('addPerson')}</a></div></div>}
       <div id="done" aria-live="polite">{receipt && <p className="msg good">{t('saved')} <a href={`/p/${org.slug}/receipt/${receipt}?lang=${lang}`}>{t('receipt')}</a></p>}
-        {sel?.guardian_status === 'pending' && <p className="msg warn">{t('guardianPending')}</p>}{stale && <p className="msg warn">{t('updated')}</p>}</div>
+        {sel?.guardian_status === 'pending' && <p className="msg warn">{t('guardianPending')} {org.guardian_check_url && <a className="btn" target="_blank" rel="noreferrer" href={checkUrl(org.guardian_check_url, sel.id)}>{t('verifyNow')}</a>}</p>}{stale && <p className="msg warn">{t('updated')}</p>}</div>
       <div className="card"><h2>{t('notice')}</h2>{Text}
         <Form key={sel?.id ?? 'new'} action={savePerson} submit={t('save')} hidden={{ ...hidden, notice: notice.id, ...(sel ? { person: sel.id } : {}) }}>
           {!sel && <><label>{t('name')}<input name="name" autoComplete="name" required maxLength={120} /></label>
@@ -72,6 +73,7 @@ export default async function Portal({ params, searchParams }: { params: Promise
               {!hasSelf && <label className="check"><input type="radio" name="who" value="adult" required />{t('adult')}</label>}
               {org.allow_children && <label className="check"><input type="radio" name="who" value="child" required />{t('child')}</label>}
               <label className="check"><input type="radio" name="who" value="disability" required />{t('disability')}</label></fieldset>
+            {org.age_check && <label>{t('birth')}<small>{t('birthWhy')}</small><input name="birth" type="date" required /></label>}
             <div className="guardian"><label>{t('personName')}<input name="person_name" maxLength={120} /></label><label>{t('relationship')}<input name="relationship" maxLength={60} /></label><label className="check"><input type="checkbox" name="declare" />{t('guardianDeclare')}</label></div></>}
           <h2>{t('needConsent')}</h2><p className="muted">{t('optional')}</p>
           {consentItems.map(p => <Purpose key={p.code + (state.get(p.code)?.id ?? '')} p={p} lang={lang} t={t} choose child={child} on={state.get(p.code)?.action === 'granted'} />)}

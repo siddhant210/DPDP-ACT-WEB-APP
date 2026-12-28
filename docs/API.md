@@ -29,9 +29,19 @@ Show the current notice first, tick nothing in advance, and check the person's i
 
 `POST /api/v1/consents/withdraw` with `{"contact": "a@example.com", "purposes": ["marketing"]}` or `"purposes": "all"`.
 
+## Guardian checks
+
+When a parent signs up a child, you get the webhook `guardian.pending` with the `principal_id`. If you add your check service in **Settings**, the parent also sees a **Verify now** button that opens `https://your-service/?principal_id=...`.
+
+Your service checks that the person is an adult and the parent or guardian, for example through a DigiLocker partner. Then your server sends the result:
+
+`POST /api/v1/guardians` with `{"principal_id": "...", "result": "verified", "method": "digilocker_token", "reference": "token-123"}`
+
+`method` is `digilocker_token`, `verification_service` or `existing_verified_record`. Never trust a result that comes from the parent's browser, and never send an Aadhaar number.
+
 ## Webhooks
 
-Events: `consent.updated`, `guardian.updated`, `request.created`, `principal.corrected`, `principal.erase`. When you receive `principal.erase`, erase that person in your own systems.
+Events: `consent.updated`, `guardian.pending`, `guardian.updated`, `request.created`, `principal.corrected`, `principal.erase`. When you receive `principal.erase`, erase that person in your own systems.
 
 Body: `{"id", "event", "data"}`. Check it like this, and ignore an `id` you have already handled:
 
@@ -48,4 +58,18 @@ We try 8 times over several days until you answer with a 2xx status.
 <script src="https://YOUR-SITE/widget.js" data-org="your-page-name" data-label="Privacy choices"></script>
 ```
 
-Add your website in **Developers** to receive the `dpdp:consent` event on your page.
+Add `data-mode="inline"` to show the whole form inside your page. `data-lang="hi"` chooses the first language. Some browsers block sign-in inside another website, so a link to open it in a new window is always shown below the form.
+
+Add your website in **Developers** to show the form inside your page and to receive the `dpdp:consent` event on your page.
+
+## For vendors
+
+A business can choose **Message to their system** for a vendor. The vendor then gets a signed `POST` for each task, with the same headers and signature check as above:
+
+```json
+{"id": "...", "event": "vendor.erase", "data": {"organisation": "Asha Clinic",
+ "person": {"reference": "C-1001", "name": "Asha Rao", "contact": "a@example.com"},
+ "purpose": null, "confirm_url": "https://YOUR-SITE/api/vendor/..."}}
+```
+
+Events are `vendor.erase` (erase everything about the person) and `vendor.stop_processing` (stop for the named `purpose`). A 2xx answer only means "received". After the work is finished, send an empty `POST` to `confirm_url`. Only then is the task closed.

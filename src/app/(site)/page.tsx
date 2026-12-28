@@ -4,9 +4,9 @@ import { INDUSTRIES } from '@/lib/templates'
 
 const FEATURES = [
   ['Notices and consent', 'A plain notice with a separate choice for every purpose. Nothing is ticked in advance.'], ['Proof you can show', 'Every choice is stored with the exact notice, language and time, in a history that shows any tampering.'],
-  ['Easy withdrawal', 'People withdraw on the same page. Your vendors get a task to stop.'], ['Privacy requests', 'Access, correction, erasure, nomination and grievances, each with a due date.'],
+  ['Easy withdrawal', 'People withdraw on the same page. Your vendors are told to stop, and must confirm.'], ['Privacy requests', 'Access, correction, erasure, nomination and grievances, each with a due date.'],
   ['Children', 'Guardian checks, with tracking and advertising blocked.'], ['Breach response', 'A 72-hour clock, draft Board reports and notices to affected people.'],
-  ['Retention', 'Warnings before erasure, legal hold and vendor confirmations.'], ['Vendors and assessments', 'Contracts, impact assessments, audits and a security checklist.'], ['Connect your systems', 'An API, signed webhooks and a button for your website.'],
+  ['Retention', 'Warnings before erasure, legal hold and vendor confirmations.'], ['Vendors and assessments', 'Contracts, impact assessments, audits and a security checklist.'], ['Data map', 'See what data you hold, where, and what your notice misses.'], ['Connect your systems', 'An API, signed webhooks, and the consent form inside your website.'],
 ]
 export default function Home() {
   return <main className="wrap">

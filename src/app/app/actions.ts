@@ -15,11 +15,13 @@ import { LANGUAGES, STRINGS, type StringKey } from '@/lib/i18n'
 import { AUDIT_QUESTIONS, DPIA_QUESTIONS, LEGITIMATE_USES, SAFEGUARDS } from '@/lib/templates'
 import { latestNotice, publishNotice } from '@/lib/domain/notice'
 import { closeRequest, newRef } from '@/lib/domain/requests'
-import { addressOf, assertCanAdd, contactHash, createPrincipal, erasePrincipal } from '@/lib/domain/principals'
+import { addressOf, assertCanAdd, contactHash, createPrincipal, erasePrincipal, GUARDIAN_METHODS, setGuardian, type GuardianMethod } from '@/lib/domain/principals'
 import { recordConsent } from '@/lib/domain/consent'
 import { notifyPeople } from '@/lib/domain/breach'
-import { checkWebhookUrl, emitWebhook } from '@/lib/domain/webhooks'
+import { checkWebhookUrl } from '@/lib/domain/webhooks'
 import { createPaymentLink } from '@/lib/payments'
+import { confirmTasks, newNonce } from '@/lib/domain/vendors'
+import { ASSET_KINDS, suggestedAssets } from '@/lib/datamap'
 
 const by = (s: Staff) => ({ type: 'staff', id: s.userId }) as const
 const id = z.uuid()
@@ -51,15 +53,15 @@ export const savePurpose = staffAction('manage', async (s, form) => {
   return { ok: 'Saved. Publish the notice again so people see this change.' }
 })
 export const saveTexts = staffAction('manage', async (s, form) => {
-  const f = read({ lang: z.string().refine(l => Object.hasOwn(LANGUAGES, l)), intro: text(4000) }, form)
+  const f = read({ lang: z.string().refine(l => Object.hasOwn(LANGUAGES, l)), intro: text(4000), reviewed: tick }, form)
   const strings = STRINGS[f.lang] ? {} : Object.fromEntries((Object.keys(STRINGS.en) as StringKey[]).map(k => [k, String(form.get(`s_${k}`) ?? '').trim().slice(0, 1000)]))
   await withOrg(s.orgId, async tx => {
-    await tx.rows(`INSERT INTO notice_drafts (org_id, texts) VALUES ($1, jsonb_build_object($2::text, $3::jsonb)) ON CONFLICT (org_id) DO UPDATE SET texts = notice_drafts.texts || excluded.texts, updated_at = now()`, [s.orgId, f.lang, { intro: f.intro, strings }])
+    await tx.rows(`INSERT INTO notice_drafts (org_id, texts) VALUES ($1, jsonb_build_object($2::text, $3::jsonb)) ON CONFLICT (org_id) DO UPDATE SET texts = notice_drafts.texts || excluded.texts, updated_at = now()`, [s.orgId, f.lang, { intro: f.intro, strings, reviewed: f.reviewed }])
     if (f.lang !== 'en') for (const p of await tx.rows('SELECT id FROM purposes WHERE org_id = $1 AND active', [s.orgId])) {
       const g = (k: string) => String(form.get(`${k}_${p.id}`) ?? '').trim().slice(0, 2000)
       await tx.rows('UPDATE purposes SET translations = translations || jsonb_build_object($3::text, $4::jsonb) WHERE org_id = $1 AND id = $2', [s.orgId, p.id, f.lang, { name: g('name'), description: g('desc'), data_items: list(g('items')) }])
     }
-    await audit(tx, s.orgId, by(s), 'notice.draft_saved', `language:${f.lang}`)
+    await audit(tx, s.orgId, by(s), 'notice.draft_saved', `language:${f.lang}`, { reviewed: f.reviewed })
   })
   return { ok: 'Saved as a draft. Publish the notice to make it live.' }
 })
@@ -102,14 +104,8 @@ export const importPeople = staffAction('manage', async (s, form) => {
   return { ok: `${added} people added. ${people.length - added} were already here. Notices are being sent.` }
 })
 export const verifyGuardian = staffAction('handle', async (s, form) => {
-  const f = read({ id, method: z.enum(['existing_verified_record', 'identity_document_seen', 'digilocker_token', 'in_person']), reference: optional(200), result: z.enum(['verified', 'rejected']) }, form)
-  await withOrg(s.orgId, async tx => {
-    const p = await tx.one(`UPDATE principals SET guardian_status = $3, guardian_method = $4, guardian_reference = $5, guardian_verified_by = $6, guardian_verified_at = now()
-      WHERE org_id = $1 AND id = $2 AND category <> 'adult' AND erased_at IS NULL RETURNING *`, [s.orgId, f.id, f.result, f.method, f.reference ? encrypt(f.reference, s.orgId) : null, s.userId])
-    if (!p) throw new UserError('Person not found.')
-    await audit(tx, s.orgId, by(s), `guardian.${f.result}`, `principal:${f.id}`, { method: f.method })
-    await emitWebhook(tx, s.orgId, 'guardian.updated', { principal_id: f.id, external_ref: p.external_ref, status: f.result })
-  })
+  const f = read({ id, method: z.enum(Object.keys(GUARDIAN_METHODS) as [GuardianMethod]), reference: optional(200), result: z.enum(['verified', 'rejected']) }, form)
+  await withOrg(s.orgId, tx => setGuardian(tx, s.orgId, f.id, f.result, f.method, f.reference, by(s)))
   return { ok: 'Saved.' }
 })
 export const setHold = staffAction('manage', async (s, form) => {
@@ -179,24 +175,61 @@ export const breachNotify = staffAction('manage', async (s, form) => {
 
 // ── Vendors, assessments, safeguards ──
 export const saveVendor = staffAction('manage', async (s, form) => {
-  const f = read({ id: id.optional(), name: text(200), service: text(300), recipient_type: z.enum(['processor', 'fiduciary']), contact_email: z.union([z.literal(''), email]).default(''), country: text(80), signed: date, expires: date, reviewed: date, notes: optional(2000), active: tick }, form)
+  const f = read({ id: id.optional(), name: text(200), service: text(300), cancel_links: tick, recipient_type: z.enum(['processor', 'fiduciary']), contact_email: z.union([z.literal(''), email]).default(''), country: text(80), signed: date, expires: date, reviewed: date, notes: optional(2000), notify: z.enum(['manual', 'email', 'webhook']), hook_url: optional(500), active: tick }, form)
+  if (f.notify === 'email' && !f.contact_email) throw new UserError('Add the vendor’s privacy contact email, because we send the tasks there.')
+  const hook = f.notify === 'webhook' ? checkWebhookUrl(f.hook_url) : null
+  let secret: string | undefined
   const v = [f.name, f.service, f.recipient_type, f.contact_email, f.country, f.signed, f.expires, f.reviewed, f.notes]
   await withOrg(s.orgId, async tx => {
-    const r = f.id ? await tx.one('UPDATE processors SET name=$3, service=$4, recipient_type=$5, contact_email=$6, country=$7, contract_signed_on=$8, contract_expires_on=$9, security_reviewed_on=$10, notes=$11, active=$12 WHERE org_id=$1 AND id=$2 RETURNING id', [s.orgId, f.id, ...v, f.active])
+    const r = f.id ? await tx.one(`UPDATE processors SET name=$3, service=$4, recipient_type=$5, contact_email=$6, country=$7, contract_signed_on=$8, contract_expires_on=$9, security_reviewed_on=$10, notes=$11, active=$12, notify='manual', link_nonce = CASE WHEN contact_email = $6 THEN link_nonce ELSE gen_random_uuid()::text END WHERE org_id=$1 AND id=$2 RETURNING id`, [s.orgId, f.id, ...v, f.active])
       : await tx.one('INSERT INTO processors (org_id, name, service, recipient_type, contact_email, country, contract_signed_on, contract_expires_on, security_reviewed_on, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', [s.orgId, ...v])
     if (!r) throw new UserError('Vendor not found.')
-    await audit(tx, s.orgId, by(s), f.id ? 'vendor.updated' : 'vendor.created', `vendor:${r.id}`, { signed: f.signed, expires: f.expires })
+    const now = (await tx.one('SELECT hook_url FROM processors WHERE org_id = $1 AND id = $2', [s.orgId, r.id]))!
+    if (now.hook_url !== hook) {
+      // A new address gets a new secret, so the old system can no longer be trusted.
+      secret = hook ? newToken('vsec_') : undefined
+      await tx.rows(`UPDATE processors SET notify = $3, hook_url = $4, hook_secret_enc = $5 WHERE org_id = $1 AND id = $2`, [s.orgId, r.id, f.notify, hook, secret ? encrypt(secret, s.orgId) : null])
+    } else await tx.rows('UPDATE processors SET notify = $3 WHERE org_id = $1 AND id = $2', [s.orgId, r.id, f.notify])
+    if (f.cancel_links) await tx.rows('UPDATE processors SET link_nonce = $3 WHERE org_id = $1 AND id = $2', [s.orgId, r.id, newNonce()])
+    await audit(tx, s.orgId, by(s), f.id ? 'vendor.updated' : 'vendor.created', `vendor:${r.id}`, { signed: f.signed, expires: f.expires, notify: f.notify })
   })
-  return { ok: 'Saved. Link this vendor to the purposes it helps with.' }
+  return { ok: 'Saved. Link this vendor to the purposes it helps with.', secret }
 })
 export const confirmTask = staffAction('handle', async (s, form) => {
-  const f = read({ vendor: id, kind: z.enum(['stop_processing', 'erase']) }, form)
+  const f = read({ vendor: id, kind: z.enum(['stop_processing', 'erase']), until: z.string().regex(/^\d{4}-\d\d-\d\d [\d:.+-]{8,30}$/) }, form)
   const n = await withOrg(s.orgId, async tx => {
-    const r = await tx.rows('UPDATE processor_tasks SET confirmed_at = now(), confirmed_by = $4, who_enc = NULL WHERE org_id = $1 AND processor_id = $2 AND kind = $3 AND confirmed_at IS NULL RETURNING id', [s.orgId, f.vendor, f.kind, s.userId])
-    await audit(tx, s.orgId, by(s), 'vendor.confirmed', `vendor:${f.vendor}`, { kind: f.kind, tasks: r.map(x => x.id) })
-    return r.length
+    const open = await tx.rows('SELECT id FROM processor_tasks WHERE org_id = $1 AND processor_id = $2 AND kind = $3 AND confirmed_at IS NULL AND created_at <= $4::timestamptz', [s.orgId, f.vendor, f.kind, f.until])
+    return confirmTasks(tx, s.orgId, f.vendor, open.map(t => t.id), by(s), 'staff')
   })
   return { ok: `${n} confirmed.` }
+})
+// ── Data map ──
+export const saveAsset = staffAction('manage', async (s, form) => {
+  const f = read({ id: id.optional(), name: text(120), kind: z.enum(Object.keys(ASSET_KINDS) as [keyof typeof ASSET_KINDS]), processor_id: z.union([z.literal(''), id]).default('').transform(v => v || null), country: text(80), source: optional(200), owner: optional(120), data_items: text(2000), erase_steps: optional(2000) }, form)
+  const v = [f.name, f.kind, f.processor_id, f.country, f.source, f.owner, list(f.data_items), z.array(z.string().max(60)).parse(form.getAll('purposes')), f.erase_steps]
+  await withOrg(s.orgId, async tx => {
+    if (await tx.one('SELECT 1 FROM data_assets WHERE org_id = $1 AND name = $2 AND id IS DISTINCT FROM $3::uuid', [s.orgId, f.name, f.id ?? null])) throw new UserError('That place is already on the map.')
+    if (f.processor_id && !await tx.one('SELECT 1 FROM processors WHERE org_id = $1 AND id = $2', [s.orgId, f.processor_id])) throw new UserError('Vendor not found.')
+    const r = f.id ? await tx.one('UPDATE data_assets SET name=$3, kind=$4, processor_id=$5, country=$6, source=$7, owner=$8, data_items=$9, purpose_codes=$10, erase_steps=$11 WHERE org_id=$1 AND id=$2 RETURNING id', [s.orgId, f.id, ...v])
+      : await tx.one('INSERT INTO data_assets (org_id, name, kind, processor_id, country, source, owner, data_items, purpose_codes, erase_steps) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', [s.orgId, ...v])
+    if (!r) throw new UserError('Place not found.')
+    await audit(tx, s.orgId, by(s), f.id ? 'datamap.updated' : 'datamap.added', `asset:${r.id}`)
+  })
+  return { ok: 'Saved.' }
+})
+export const removeAsset = staffAction('manage', async (s, form) => {
+  const f = read({ id }, form)
+  await withOrg(s.orgId, async tx => { await tx.rows('DELETE FROM data_assets WHERE org_id = $1 AND id = $2', [s.orgId, f.id]); await audit(tx, s.orgId, by(s), 'datamap.removed', `asset:${f.id}`) })
+  return { ok: 'Removed.' }
+})
+export const addSuggested = staffAction('manage', async s => {
+  const n = await withOrg(s.orgId, async tx => {
+    const places = suggestedAssets(s.org.industry, await tx.rows('SELECT * FROM purposes WHERE org_id = $1', [s.orgId]) as never)
+    for (const a of places) await tx.rows(`INSERT INTO data_assets (org_id, name, kind, source, data_items, purpose_codes, erase_steps) VALUES ($1,$2,$3,'The person',$4,$5,$6) ON CONFLICT DO NOTHING`, [s.orgId, a.name, a.kind, a.data_items, a.purpose_codes, a.erase_steps])
+    await audit(tx, s.orgId, by(s), 'datamap.started', 'datamap', { places: places.length })
+    return places.length
+  })
+  return { ok: `${n} places added. Now correct each one.` }
 })
 export const saveSafeguards = staffAction('manage', async (s, form) => {
   await withOrg(s.orgId, async tx => {
@@ -257,7 +290,7 @@ export const saveOrigins = staffAction('admin', async (s, form) => {
   const origins = list(String(form.get('origins') ?? '')).map(o => {
     let u: URL
     try { u = new URL(o) } catch { throw new UserError(`"${o}" is not a web address.`) }
-    if (u.protocol !== 'https:' && u.hostname !== 'localhost') throw new UserError('Websites must start with https://')
+    if (u.protocol !== 'https:' && !/(^|\.)localhost$/.test(u.hostname)) throw new UserError('Websites must start with https://')
     return u.origin
   })
   if (origins.length > 20) throw new UserError('Add at most 20 websites.')
@@ -268,11 +301,11 @@ export const saveOrigins = staffAction('admin', async (s, form) => {
 
 // ── Settings, team, billing ──
 export const saveSettings = staffAction('admin', async (s, form) => {
-  const f = read({ name: text(100), legal_name: text(200), address: text(500), contact_name: text(120), contact_email: email, contact_phone: optional(40), contact_is_dpo: tick, board_complaint_url: z.url({ protocol: /^https$/, error: 'must be a full https:// address' }), is_significant: tick, allow_children: tick, auto_erase: tick, request_sla_days: z.coerce.number().int().min(1).max(90) }, form)
+  const f = read({ name: text(100), legal_name: text(200), address: text(500), contact_name: text(120), contact_email: email, contact_phone: optional(40), contact_is_dpo: tick, board_complaint_url: z.url({ protocol: /^https$/, error: 'must be a full https:// address' }), is_significant: tick, allow_children: tick, auto_erase: tick, age_check: tick, guardian_check_url: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'must be a full https:// address' })]).default(''), request_sla_days: z.coerce.number().int().min(1).max(90) }, form)
   if (f.is_significant && !f.contact_is_dpo) throw new UserError('A Significant Data Fiduciary must appoint a Data Protection Officer based in India (section 10).')
-  await control.rows('UPDATE organisations SET name=$2, legal_name=$3, address=$4, contact_name=$5, contact_email=$6, contact_phone=$7, contact_is_dpo=$8, board_complaint_url=$9, is_significant=$10, allow_children=$11, auto_erase=$12, request_sla_days=$13 WHERE id=$1',
-    [s.orgId, f.name, f.legal_name, f.address, f.contact_name, f.contact_email, f.contact_phone, f.contact_is_dpo, f.board_complaint_url, f.is_significant, f.allow_children, f.auto_erase, f.request_sla_days])
-  await withOrg(s.orgId, tx => audit(tx, s.orgId, by(s), 'settings.updated', 'settings', { is_significant: f.is_significant, allow_children: f.allow_children, auto_erase: f.auto_erase, sla: f.request_sla_days }))
+  await control.rows('UPDATE organisations SET name=$2, legal_name=$3, address=$4, contact_name=$5, contact_email=$6, contact_phone=$7, contact_is_dpo=$8, board_complaint_url=$9, is_significant=$10, allow_children=$11, auto_erase=$12, request_sla_days=$13, age_check=$14, guardian_check_url=$15 WHERE id=$1',
+    [s.orgId, f.name, f.legal_name, f.address, f.contact_name, f.contact_email, f.contact_phone, f.contact_is_dpo, f.board_complaint_url, f.is_significant, f.allow_children, f.auto_erase, f.request_sla_days, f.age_check, f.guardian_check_url])
+  await withOrg(s.orgId, tx => audit(tx, s.orgId, by(s), 'settings.updated', 'settings', { is_significant: f.is_significant, allow_children: f.allow_children, auto_erase: f.auto_erase, age_check: f.age_check, sla: f.request_sla_days }))
   return { ok: 'Saved. Publish the notice again if your name, address or contact changed.' }
 })
 export const invite = staffAction('admin', async (s, form) => {
