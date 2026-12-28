@@ -32,6 +32,10 @@ npm run dev
 
 Open http://localhost:3000. With `MESSAGE_MODE=log`, links and codes appear in the terminal. In a second terminal run `npm run worker`.
 
+## Put it online
+
+Follow [docs/DEPLOY.md](docs/DEPLOY.md): one server, one script.
+
 ## Tests
 
 ```bash

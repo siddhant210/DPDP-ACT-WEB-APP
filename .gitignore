@@ -12,3 +12,7 @@ mobile/android/
 mobile/ios/
 *.keystore
 *.jks
+deploy/*.env
+deploy/*.env.new
+deploy/backups/
+deploy/.keys-shown

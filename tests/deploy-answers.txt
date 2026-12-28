@@ -1,0 +1,14 @@
+https://wrong
+app.localhost
+
+Test Company's Ltd
+Test Company Ltd
+12 Test Road, Mumbai 400001
+U00000MH2026PTC000000
+privacy@example.com
+Mumbai
+owner@example.com
+no-reply@example.com
+
+AKIAEXAMPLE
+aB+/c=1$X#z
