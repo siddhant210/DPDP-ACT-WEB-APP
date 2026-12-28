@@ -1,0 +1,41 @@
+# The whole product on one server. deploy/setup.sh creates the settings files and starts it.
+name: consentdesk
+x-app: &app
+  image: consentdesk-app
+  restart: unless-stopped
+  env_file: [app.env]
+  depends_on: { db: { condition: service_healthy } }
+  logging: &logs { driver: json-file, options: { max-size: 20m, max-file: "50" } }
+services:
+  caddy: # gets and renews the HTTPS certificate by itself
+    image: caddy:2
+    restart: unless-stopped
+    env_file: [caddy.env]
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    logging: *logs
+  web:
+    <<: *app
+    build: { context: .. }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *app
+    command: ["npm", "run", "worker"]
+  migrate: # runs only when asked; the only part that gets the owner login
+    <<: *app
+    restart: "no"
+    env_file: [app.env, owner.env]
+    command: ["npm", "run", "migrate"]
+    profiles: [tools]
+  db: # not reachable from the internet
+    image: postgres:16
+    restart: unless-stopped
+    env_file: [db.env]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d dpdp -h 127.0.0.1"], interval: 5s, retries: 20 }
+    logging: *logs
+volumes: { db: {}, caddy: {} }

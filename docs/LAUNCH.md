@@ -33,6 +33,8 @@ These values came from published summaries of the DPDP Rules, 2025, not the Gaze
 
 ## 3. Hosting
 
+Simple steps for one server are in [DEPLOY.md](DEPLOY.md). It covers the Docker, migration, HTTPS and proxy points below. The rest is still yours to do.
+
 - [ ] PostgreSQL 16 in an Indian region (for example AWS Mumbai) with encryption, private network, point-in-time recovery and a **tested restore**.
 - [ ] Run `npm run migrate` as a separate job with the owner login. The website and worker get only `DATABASE_URL`.
 - [ ] Run the website and the worker from the Dockerfile. Only one worker is needed, but more are safe.
