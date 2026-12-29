@@ -43,6 +43,8 @@ jobs:
       - run: sudo bash deploy/backup.sh
       - run: echo RESTORE | sudo bash deploy/restore.sh "backups/$(sudo ls deploy/backups | tail -1)"
       - run: sudo bash deploy/update.sh
+      - name: The email test reports a failure (there is no real mail server here)
+        run: if sudo bash deploy/test-email.sh a@example.com; then exit 1; fi
       - name: Lost phone
         run: |
           sql() { sudo docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d dpdp -qtAc "$1"; }

@@ -118,7 +118,8 @@ sudo bash ~/app/deploy/restore.sh backups/FILE-NAME.dump
 |---|---|
 | Website does not open | Check the A record (Step 5) and that HTTPS 443 is in the firewall (Step 4) |
 | No lock sign, or a certificate error | The domain was not ready yet. Wait 10 minutes, then run the restart command below |
-| Email does not arrive | Run `sudo bash deploy/email.sh` and enter the details again. Check spam, that the domain says Verified in SES, and that production access is approved |
+| Email or a customer's code does not arrive | Run `sudo bash deploy/test-email.sh their@email.com`. Check spam. If SES says **sandbox**, only addresses you verified in SES get email, until AWS approves production access. For a login error run `sudo bash deploy/email.sh` |
+| Staff wait for a login code by email | It is never sent. It is in the authenticator app where they scanned the QR code |
 | `Permission denied (publickey)` | The deploy key was not added to GitHub (Step 6) |
 | Someone lost their phone | They log in with a recovery code: **Lost your phone?** on the login page. No codes either? First make sure it is really them, then run `sudo bash deploy/reset-login.sh their@email.com` |
 | The answers were wrong, or the keys were seen by someone, and nobody has signed up yet | Run `sudo bash deploy/start-over.sh`, then `sudo bash deploy/setup.sh`. It refuses if there are accounts |

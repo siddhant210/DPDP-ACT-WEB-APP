@@ -12,6 +12,8 @@ import { checkCode, leave, newRequest, savePerson, sendCode, withdrawAll } from 
 
 const checkUrl = (base: string, id: string) => { const u = new URL(base); u.searchParams.set('principal_id', id); return u.href }
 type T = ReturnType<typeof translator>
+const EMAIL: Record<string, string> = { en: 'Your email', hi: 'आपका ईमेल' }
+const NO_CODE: Record<string, [string, string]> = { en: ['No email after a minute? Look in the spam folder too.', 'Send a new code'], hi: ['एक मिनट बाद भी ईमेल नहीं आया? स्पैम फ़ोल्डर भी देखें।', 'नया कोड भेजें'] }
 const day = (d: Date | string, lang: string) => new Date(d).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' })
 
 function Purpose({ p, lang, t, choose, on, child }: { p: NoticePurpose; lang: string; t: T; choose?: boolean; on?: boolean; child?: boolean }) {
@@ -57,8 +59,8 @@ export default async function Portal({ params, searchParams }: { params: Promise
     {!v && <>
       <div className="card"><h2>{t('notice')}</h2>{Text}<h2>{t('needConsent')}</h2>{consentItems.map(p => <Purpose key={p.code} p={p} lang={lang} t={t} />)}{Rest}</div>
       <div className="card" id="code"><h2>{t('start')}</h2>
-        {to ? <><p>{t('codeSent')} <b>{mask(to)}</b></p><Form action={checkCode} submit={t('verify')} hidden={{ ...hidden, to: q.to! }}><label>{t('code')}<input name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={10} /></label></Form></>
-          : <Form action={sendCode} submit={t('sendCode')} hidden={hidden}><label>{t('contact')}<input name="contact" autoComplete={smsEnabled() ? 'on' : 'email'} required maxLength={254} /></label></Form>}</div>
+        {to ? <><p>{t('codeSent')} <b>{mask(to)}</b></p><Form action={checkCode} submit={t('verify')} hidden={{ ...hidden, to: q.to! }}><label>{t('code')}<input name="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={10} /></label></Form><p style={{ marginTop: 14 }}><small>{(NO_CODE[lang] ?? NO_CODE.en)[0]}</small> <a href={`?lang=${lang}#code`}>{(NO_CODE[lang] ?? NO_CODE.en)[1]}</a></p></>
+          : <Form action={sendCode} submit={t('sendCode')} hidden={hidden}><label>{smsEnabled() ? t('contact') : EMAIL[lang] ?? t('contact')}<input name="contact" type={smsEnabled() ? 'text' : 'email'} autoComplete={smsEnabled() ? 'on' : 'email'} required maxLength={254} /></label></Form>}</div>
     </>}
 
     {v && data && <>
