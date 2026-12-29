@@ -12,7 +12,7 @@ The Customer alone decides the purposes and means of processing Customer Data. T
 |---|---|
 | Purpose | Notices, consent records, privacy requests, breach notices, retention and related support |
 | People | The Customer's customers, users, students, patients, applicants, employees, and their guardians and nominees |
-| Data | Name, email or mobile number, consent choices, language, request text, guardian and nominee contacts, reference numbers |
+| Data | Name, email or mobile number, consent choices, language, date of birth of children (if the Customer turns on the age check), request text, guardian and nominee contacts, reference numbers |
 | Not to be entered | Aadhaar numbers, identity document copies, health records, card details, passwords |
 | Duration | The length of the contract, plus the period in section 9 |
 

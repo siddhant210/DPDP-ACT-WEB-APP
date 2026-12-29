@@ -28,8 +28,9 @@ These values came from published summaries of the DPDP Rules, 2025, not the Gaze
 - After erasure, the consent history stays under a random id, without name or contact. Confirm that this meets both the duty to erase and the duty to prove consent (section 6(10)).
 - When someone is erased, their name and contact stay encrypted in the vendor's open task until you mark it confirmed. Without this the vendor would not know whom to erase. Confirm tasks promptly.
 - The Rules may require some data and logs to be kept for a year even after withdrawal. If so, set a legal hold or reject the erasure with that reason until the year ends.
-- A child who turns 18 is not moved to an adult record automatically.
-- Hindi wording and all templates need review by a fluent legal reader. The other 21 languages need translations before they can be offered.
+- When a child with a date of birth turns 18, the guardian and the business are told once, but the guardian's consent is not stopped automatically. Confirm what must happen.
+- Hindi wording and all templates need review by a fluent legal reader. Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam and Punjabi have machine-made drafts of the standard wording. The other 13 languages have none. No language except English and Hindi opens before someone ticks that a fluent speaker checked it.
+- The age check asks people for their date of birth, which is not proof. Confirm when a stronger check is needed.
 
 ## 3. Hosting
 
@@ -40,7 +41,7 @@ Simple steps for one server are in [DEPLOY.md](DEPLOY.md). It covers the Docker,
 - [ ] Run the website and the worker from the Dockerfile. Only one worker is needed, but more are safe.
 - [ ] Use a secrets manager. Keep a second, offline copy of `ENCRYPTION_KEY` and `HASH_KEY`.
 - [ ] Put a firewall and rate limiting in front. Set `TRUSTED_PROXY_HOPS` to the exact number of proxies.
-- [ ] Monitor `/api/health`, worker errors and disk space. Keep logs for at least one year.
+- [ ] Monitor `/api/health`, worker errors and disk space. `setup.sh` keeps server logs for 400 days, up to 15 GB. If the disk is small, watch that logs really cover a year.
 - [ ] Run `npm run verify` daily and store its output in a different account.
 - [ ] Get an independent security test (a CERT-In empanelled auditor is best) before real data.
 - [ ] Write down who does what in a breach. The agreement promises customers notice within 24 hours.

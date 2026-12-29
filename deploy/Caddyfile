@@ -1,4 +1,12 @@
 {$DOMAIN} {
 	encode gzip
+	# Access log. Private links and search text are cut off, and Caddy hides cookies and passwords by itself.
+	log {
+		format filter {
+			wrap json
+			request>uri regexp "(\?|^/v/|^/api/vendor/|^/_next/).*" "..."
+			request>headers>Referer delete
+		}
+	}
 	reverse_proxy web:3000
 }

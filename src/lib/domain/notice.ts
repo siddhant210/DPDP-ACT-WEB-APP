@@ -13,7 +13,7 @@ export interface NoticeContent {
   strings: Record<string, Partial<Record<StringKey, string>>>
   purposes: NoticePurpose[]
 }
-export type DraftTexts = Record<string, { intro?: string; strings?: Partial<Record<StringKey, string>> }>
+export type DraftTexts = Record<string, { intro?: string; strings?: Partial<Record<StringKey, string>>; reviewed?: boolean }>
 
 /** Lists what is still missing before a language can be offered. */
 export function missingFor(lang: string, texts: DraftTexts, purposes: Pick<NoticePurpose, 'name' | 'translations'>[]) {
@@ -22,6 +22,7 @@ export function missingFor(lang: string, texts: DraftTexts, purposes: Pick<Notic
   if (lang === 'en') return out
   for (const p of purposes) { const t = p.translations[lang]; if (!t?.name || !t.description || !t.data_items?.length) out.push(`purpose "${p.name}"`) }
   if (!STRINGS[lang]) for (const k of Object.keys(STRINGS.en) as StringKey[]) if (!texts[lang]?.strings?.[k]?.trim()) { out.push('standard wording'); break }
+  if (!STRINGS[lang] && !texts[lang]?.reviewed) out.push('check by a fluent speaker')
   return out
 }
 

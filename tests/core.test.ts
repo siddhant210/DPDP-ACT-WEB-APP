@@ -11,6 +11,13 @@ import { accessSummary, closeRequest, openRequest } from '@/lib/domain/requests'
 import { notifyPeople } from '@/lib/domain/breach'
 import { runRetention, sendMessages, sendWebhooks } from '@/lib/domain/jobs'
 import { checkWebhookUrl, isPublicIp, postWebhook } from '@/lib/domain/webhooks'
+import { confirmBySystem, taskMac, tellVendors, vendorFromLink, vendorLink, whoOf } from '@/lib/domain/vendors'
+import { noticeAdults } from '@/lib/domain/jobs'
+import { missingFor } from '@/lib/domain/notice'
+import { ageOf, plausibleBirth } from '@/lib/age'
+import { findPersonalData, mapGaps, suggestedAssets } from '@/lib/datamap'
+import { DRAFTS } from '@/lib/drafts'
+import { STRINGS } from '@/lib/i18n'
 
 const me = { actor: 'principal', source: 'portal', identityMethod: 'otp_email' } as const
 const staff = { type: 'staff', id: '00000000-0000-4000-8000-000000000001' } as const
@@ -135,7 +142,7 @@ describe('rights', () => {
     for (const k of ['name_enc', 'contact_enc', 'contact_hash', 'external_ref', 'nominee_enc']) expect(row[k]).toBeNull()
     expect(await owner('SELECT 1 FROM requests WHERE principal_id = $1 AND coalesce(details_enc, response_enc) IS NOT NULL', [p.id])).toEqual([])
     const [task] = await owner(`SELECT who_enc FROM processor_tasks WHERE principal_id = $1 AND kind = 'erase'`, [p.id])
-    expect(decrypt(task.who_enc, a)).toContain(contact.value) // the vendor must know whom to erase
+    expect(whoOf(task.who_enc, a).contact).toBe(contact.value) // the vendor must know whom to erase
     await withOrg(a, async tx => {
       expect(await findByContact(tx, a, contact)).toBeUndefined()
       expect((await currentConsents(tx, a, p.id)).every(c => c.action !== 'granted')).toBe(true)
@@ -241,5 +248,91 @@ describe('security helpers', () => {
     await owner('UPDATE webhook_deliveries SET next_attempt_at = now() WHERE org_id = $1', [o])
     await sendWebhooks(o, async (_u, _s, _i, event, data) => { got.push([event, (data as Row).external_ref]) })
     expect(got).toEqual([['consent.updated', p.external_ref]])
+  })
+})
+
+describe('telling vendors', () => {
+  const setup = async (notify: 'email' | 'webhook') => {
+    const o = await newOrg(`vendor-${notify}`)
+    const nt = await withOrg(o, tx => publishNotice(tx, o, staff)), p = await person(o)
+    const v = (await withOrg(o, tx => tx.one(`UPDATE processors SET contact_email = 'v@vendor.example', hook_url = 'https://vendor.example/h', hook_secret_enc = $2, notify = $3 WHERE org_id = $1 RETURNING *`, [o, encrypt('s3cret', o), notify])))!
+    await withOrg(o, async tx => { await recordConsent(tx, o, p.id, nt, 'en', { service: true }, me); await withdrawConsent(tx, o, p.id, 'all', me) })
+    const task = () => withOrg(o, tx => tx.one('SELECT * FROM processor_tasks WHERE org_id = $1', [o]))
+    return { o, p, v, task }
+  }
+  it('sends a signed message, retries, and closes a task only when the vendor confirms', async () => {
+    const { o, task } = await setup('webhook'), got: any[] = []
+    await tellVendors(o, async () => { throw new Error('down') })
+    expect(await task()).toMatchObject({ sent_at: null, last_error: 'down', attempts: 1 })
+    await tellVendors(o, async (...a) => { got.push(a) }); expect(got).toHaveLength(0) // waits before trying again
+    await owner('UPDATE processor_tasks SET next_attempt_at = now() WHERE org_id = $1', [o])
+    await tellVendors(o, async (...a) => { got.push(a) })
+    const [url, secret, id, event, data] = got[0]
+    expect([url, secret, event]).toEqual(['https://vendor.example/h', 's3cret', 'vendor.stop_processing'])
+    expect(data.person.name).toBe('Asha Rao')
+    expect((await task())!.confirmed_at).toBeNull()
+    await expect(confirmBySystem(o, id, taskMac(b, id))).rejects.toThrow(/Not found/)
+    expect(data.confirm_url).toContain(`${o}/${id}/${taskMac(o, id)}`)
+    await confirmBySystem(o, id, taskMac(o, id))
+    expect(await task()).toMatchObject({ who_enc: null, confirmed_via: 'system' })
+    await confirmBySystem(o, id, taskMac(o, id)) // calling twice is harmless
+  })
+  it('emails a private link that expires, can be cancelled and holds no personal data in the email', async () => {
+    const { o, v, task } = await setup('email')
+    await tellVendors(o); await tellVendors(o)
+    const mails = await withOrg(o, tx => tx.rows(`SELECT payload_enc FROM messages WHERE kind = 'vendor_tasks'`))
+    expect(mails).toHaveLength(1)
+    const body = decrypt(mails[0].payload_enc, o)
+    expect(body).not.toContain('Asha Rao'); expect((await task())!.sent_at).toBeTruthy()
+    const [, org, ven, exp, mac] = /\/v\/([^/]+)\/([^/]+)\/(\d+)\/([0-9a-f]{64})/.exec(body)!
+    const ok = (e = Number(exp), m = mac, x = ven) => withOrg(o, tx => vendorFromLink(tx, org, x, e, m))
+    expect(await ok()).toBeTruthy()
+    expect(await ok(Number(exp) + 1)).toBeUndefined(); expect(await ok(Number(exp), '0'.repeat(64))).toBeUndefined()
+    const old = Number(vendorLink(o, v as never, 1000).split('/').at(-2)); expect(await ok(old, vendorLink(o, v as never, 1000).split('/').at(-1))).toBeUndefined()
+    expect(await withOrg(b, tx => vendorFromLink(tx, org, ven, Number(exp), mac))).toBeUndefined()
+    await owner('UPDATE processors SET link_nonce = $2 WHERE id = $1', [ven, 'new']); expect(await ok()).toBeUndefined()
+  })
+})
+
+describe('age', () => {
+  it('counts whole years on the date in India', () => {
+    const now = new Date('2026-06-14T19:00:00Z') // already 15 June in India
+    expect(ageOf('2008-06-15', now)).toBe(18); expect(ageOf('2008-06-16', now)).toBe(17); expect(ageOf('2008-02-29', now)).toBe(18)
+    expect(plausibleBirth('2027-01-01', now)).toBe(false); expect(plausibleBirth('1890-01-01', now)).toBe(false)
+  })
+  it('tells the guardian once when a child turns 18, and erases the date with the person', async () => {
+    const add = (birth: string, c: string) => withOrg(a, tx => createDependent(tx, a, { name: 'Kid', category: 'child', language: 'en', birth, guardian: { name: 'Mum', relationship: 'Mother', contact: parseContact(c) } }))
+    const grown = await add('2000-01-01', 'g1@example.com'), small = await add(`${new Date().getFullYear() - 5}-01-01`, 'g2@example.com')
+    await noticeAdults(a); await noticeAdults(a)
+    const sent = await owner(`SELECT principal_id FROM messages WHERE kind = 'turned_18'`)
+    expect(sent.map(x => x.principal_id)).toEqual([grown.id])
+    await withOrg(a, tx => erasePrincipal(tx, a, small.id, staff, 'test'))
+    expect((await owner('SELECT birth_enc FROM principals WHERE id = $1', [small.id]))[0].birth_enc).toBeNull()
+  })
+})
+
+describe('data map', () => {
+  const ps = [{ code: 'x', name: 'Care', data_items: ['Name', 'Phone'], processor_ids: [], active: true }]
+  const place = { name: 'File', processor_id: null as string | null, country: 'India', data_items: ['name', 'phone'], purpose_codes: ['x'] }
+  it('finds what the notice and the map disagree about', () => {
+    expect(mapGaps([place], ps, [])).toEqual([])
+    expect(mapGaps([], ps, [])[0]).toMatch(/where you keep/)
+    expect(mapGaps([{ ...place, data_items: ['Name', 'Religion'] }], ps, [])).toEqual([expect.stringMatching(/Phone/), expect.stringMatching(/Religion/)])
+    expect(mapGaps([place, { ...place, name: 'Old PC', purpose_codes: [] }], ps, [])[0]).toMatch(/no purpose/)
+    expect(mapGaps([{ ...place, processor_id: 'v' }], ps, [{ id: 'v', name: 'CloudCo' }])[0]).toMatch(/CloudCo/)
+  })
+  it('starts from the industry and guesses personal data from headings', () => {
+    expect(suggestedAssets('other', [{ ...ps[0], code: 'marketing' }]).map(x => x.name)).toContain('Marketing list')
+    expect(findPersonalData('customerName\tDOB\tmobile_no\taadhaar_number,order_total,panel_size,shipping')).toEqual(['Name', 'Date of birth', 'Mobile number', 'Aadhaar number'])
+  })
+})
+
+describe('draft languages', () => {
+  it('stay closed until a fluent speaker has checked them', () => {
+    for (const lang of Object.keys(DRAFTS)) {
+      expect(Object.keys(DRAFTS[lang])).toEqual(Object.keys(STRINGS.en)); expect(Object.values(DRAFTS[lang]).every(x => x!.trim())).toBe(true)
+      const t = { [lang]: { intro: 'x', strings: DRAFTS[lang] } }
+      expect(missingFor(lang, t, [])).toEqual(['check by a fluent speaker']); expect(missingFor(lang, { [lang]: { ...t[lang], reviewed: true } }, [])).toEqual([])
+    }
   })
 })

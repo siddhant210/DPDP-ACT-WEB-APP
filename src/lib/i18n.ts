@@ -21,6 +21,7 @@ const en = {
   saved: 'Saved. Your receipt is ready.', receipt: 'Download receipt', myData: 'See my data', requests: 'My requests', newRequest: 'New request',
   access: 'Send me a copy of my data', correction: 'Correct or update my data', erasure: 'Erase my data', nomination: 'Nominate someone to act for me if I die or cannot act', grievance: 'Raise a grievance',
   details: 'Details', nomineeName: "Nominee's full name", nomineeContact: "Nominee's email or mobile", submit: 'Submit', answerBy: 'Answer due by', answer: 'Answer', signOut: 'Sign out', people: 'People you manage', addPerson: 'Add another person',
+  birth: 'Date of birth of the person this consent is for', birthWhy: 'Only used to check age. An adult’s date is not kept.', verifyNow: 'Verify now',
   updated: 'This notice has changed since you last chose. Please review it.',
 }
 export type StringKey = keyof typeof en
@@ -42,6 +43,7 @@ const hi: Record<StringKey, string> = {
   saved: 'सहेजा गया। आपकी रसीद तैयार है।', receipt: 'रसीद डाउनलोड करें', myData: 'मेरा डेटा देखें', requests: 'मेरे अनुरोध', newRequest: 'नया अनुरोध',
   access: 'मुझे मेरे डेटा की प्रति भेजें', correction: 'मेरा डेटा सुधारें या अद्यतन करें', erasure: 'मेरा डेटा मिटाएँ', nomination: 'मेरी मृत्यु या अक्षमता पर मेरी ओर से कार्य करने के लिए किसी को नामित करें', grievance: 'शिकायत दर्ज करें',
   details: 'विवरण', nomineeName: 'नामित व्यक्ति का पूरा नाम', nomineeContact: 'नामित व्यक्ति का ईमेल या मोबाइल', submit: 'जमा करें', answerBy: 'उत्तर की अंतिम तिथि', answer: 'उत्तर', signOut: 'साइन आउट', people: 'आपके द्वारा प्रबंधित लोग', addPerson: 'एक और व्यक्ति जोड़ें',
+  birth: 'जिस व्यक्ति के लिए यह सहमति है उसकी जन्म तिथि', birthWhy: 'केवल उम्र जाँचने के लिए। वयस्क की तिथि रखी नहीं जाती।', verifyNow: 'अभी सत्यापित करें',
   updated: 'आपकी पिछली पसंद के बाद यह सूचना बदल गई है। कृपया इसे फिर से देखें।',
 }
 /** Languages with built-in standard wording. For any other, the business adds its own reviewed translation. */

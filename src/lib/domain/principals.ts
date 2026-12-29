@@ -6,6 +6,7 @@ import { PLANS, type Plan } from '../config'
 import { UserError } from '../errors'
 import { emitWebhook } from './webhooks'
 import { withdrawConsent } from './consent'
+import type { Who } from './vendors'
 import { queueMessage } from '../messages'
 
 export const contactHash = (orgId: string, c: Contact) => keyedHash('contact', orgId, c.value)
@@ -36,12 +37,21 @@ export async function createPrincipal(tx: Tx, orgId: string, p: { name: string; 
 }
 
 /** A child, or a person with a lawful guardian, is reached and managed through the guardian (section 9). */
-export async function createDependent(tx: Tx, orgId: string, p: { name: string; category: 'child' | 'disability'; guardian: { name: string; relationship: string; contact: Contact }; language: string; externalRef?: string }) {
+export async function createDependent(tx: Tx, orgId: string, p: { name: string; category: 'child' | 'disability'; guardian: { name: string; relationship: string; contact: Contact }; language: string; externalRef?: string; birth?: string | null }) {
   await assertCanAdd(tx, orgId)
   const g = p.guardian
-  return (await tx.one(`INSERT INTO principals (org_id, name_enc, category, guardian_enc, guardian_contact_hash, guardian_status, language, external_ref, contact_verified_at)
-    VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,now()) RETURNING *`,
-  [orgId, encrypt(p.name, orgId), p.category, encrypt(JSON.stringify({ name: g.name, relationship: g.relationship, contact: g.contact.value, kind: g.contact.kind }), orgId), contactHash(orgId, g.contact), p.language, p.externalRef ?? null]))!
+  return (await tx.one(`INSERT INTO principals (org_id, name_enc, category, guardian_enc, guardian_contact_hash, guardian_status, language, external_ref, birth_enc, contact_verified_at)
+    VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,now()) RETURNING *`,
+  [orgId, encrypt(p.name, orgId), p.category, encrypt(JSON.stringify({ name: g.name, relationship: g.relationship, contact: g.contact.value, kind: g.contact.kind }), orgId), contactHash(orgId, g.contact), p.language, p.externalRef ?? null, p.birth ? encrypt(p.birth, orgId) : null]))!
+}
+export const GUARDIAN_METHODS = { existing_verified_record: 'Our existing verified record', digilocker_token: 'DigiLocker or authorised age token', identity_document_seen: 'Identity document seen', in_person: 'In person', verification_service: 'Verification service' } as const
+export type GuardianMethod = keyof typeof GUARDIAN_METHODS
+export async function setGuardian(tx: Tx, orgId: string, id: string, result: 'verified' | 'rejected', method: GuardianMethod, reference: string, actor: Actor) {
+  const p = await tx.one(`UPDATE principals SET guardian_status = $3, guardian_method = $4, guardian_reference = $5, guardian_verified_by = $6, guardian_verified_at = now()
+    WHERE org_id = $1 AND id = $2 AND category <> 'adult' AND erased_at IS NULL RETURNING *`, [orgId, id, result, method, reference ? encrypt(reference, orgId) : null, actor.type === 'staff' ? actor.id : null])
+  if (!p) throw new UserError('Person not found.', 404)
+  await audit(tx, orgId, actor, `guardian.${result}`, `principal:${id}`, { method })
+  await emitWebhook(tx, orgId, 'guardian.updated', { principal_id: id, external_ref: p.external_ref, status: result })
 }
 /** Where messages about this person go: to them, or to their guardian. */
 export function addressOf(orgId: string, row: Row): { channel: 'email' | 'mobile'; to: string } | null {
@@ -58,11 +68,11 @@ export const touch = (tx: Tx, orgId: string, id: string) =>
 /** Asks every vendor who received data for these purposes to act, and tracks their confirmation. */
 export async function tellProcessors(tx: Tx, orgId: string, principalId: string, kind: 'stop_processing' | 'erase', codes: string[]) {
   const row = (await tx.one('SELECT * FROM principals WHERE org_id = $1 AND id = $2', [orgId, principalId]))!
-  const who = [row.external_ref, open(row.name_enc, orgId), addressOf(orgId, row)?.to].filter(Boolean).join(', ')
+  const who: Who = { reference: row.external_ref, name: open(row.name_enc, orgId), contact: addressOf(orgId, row)?.to ?? null }
   await tx.rows(`INSERT INTO processor_tasks (org_id, processor_id, principal_id, kind, purpose_code, who_enc)
     SELECT DISTINCT p.org_id, pr.id, $2::uuid, $3::text, CASE WHEN $3::text = 'erase' THEN NULL ELSE p.code END, $5::text
     FROM purposes p JOIN processors pr ON pr.org_id = p.org_id AND pr.id = ANY(p.processor_ids)
-    WHERE p.org_id = $1 AND p.code = ANY($4)`, [orgId, principalId, kind, codes, encrypt(who, orgId)])
+    WHERE p.org_id = $1 AND p.code = ANY($4)`, [orgId, principalId, kind, codes, encrypt(JSON.stringify(who), orgId)])
 }
 
 export async function erasePrincipal(tx: Tx, orgId: string, id: string, actor: Actor, reason: string) {
@@ -80,7 +90,7 @@ export async function erasePrincipal(tx: Tx, orgId: string, id: string, actor: A
   await tx.rows('DELETE FROM principal_sessions WHERE org_id = $1 AND contact_hash = $2', [orgId, row.contact_hash])
   await tx.rows('DELETE FROM principal_otps WHERE org_id = $1 AND contact_hash = $2', [orgId, row.contact_hash])
   await tx.rows(`UPDATE principals SET name_enc = NULL, contact_enc = NULL, contact_hash = NULL, contact_kind = NULL, guardian_enc = NULL,
-    guardian_contact_hash = NULL, guardian_reference = NULL, nominee_enc = NULL, external_ref = NULL, erasure_due_at = NULL, erased_at = now()
+    guardian_contact_hash = NULL, guardian_reference = NULL, birth_enc = NULL, nominee_enc = NULL, external_ref = NULL, erasure_due_at = NULL, erased_at = now()
     WHERE org_id = $1 AND id = $2`, [orgId, id])
   await audit(tx, orgId, actor, 'principal.erased', `principal:${id}`, { reason })
   if (address && row.contact_verified_at) {
