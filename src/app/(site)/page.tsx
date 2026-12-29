@@ -1,13 +1,13 @@
-import { BellRing, Check, ClipboardCheck, Code, Database, FileCheck2, Inbox, ShieldAlert, Timer, Undo2, Users } from 'lucide-react'
+import { Check } from 'lucide-react'
 import Link from 'next/link'
 import { APP_NAME, COMPANY } from '@/lib/config'
 
-const FEATURES: [typeof Check, string, string][] = [
-  [BellRing, 'Notices and consent', 'A plain notice with a separate choice for every purpose. Nothing is ticked in advance.'], [FileCheck2, 'Proof you can show', 'Every choice is stored with the exact notice, language and time, in a history that shows any tampering.'],
-  [Undo2, 'Easy withdrawal', 'People withdraw on the same page. Your vendors are told to stop, and must confirm.'], [Inbox, 'Privacy requests', 'Access, correction, erasure, nomination and grievances, each with a due date.'],
-  [Users, 'Children', 'Guardian checks, with tracking and advertising blocked.'], [ShieldAlert, 'Breach response', 'A 72-hour clock, draft Board reports and notices to affected people.'],
-  [Timer, 'Retention', 'Warnings before erasure, legal hold and vendor confirmations.'], [ClipboardCheck, 'Vendors and assessments', 'Contracts, impact assessments, audits and a security checklist.'],
-  [Database, 'Data map', 'See what data you hold, where, and what your notice misses.'], [Code, 'Connect your systems', 'An API, signed webhooks, and the consent form inside your website.'],
+const FEATURES = [
+  ['Notices and consent', 'A plain notice with a separate choice for every purpose. Nothing is ticked in advance.'], ['Proof you can show', 'Every choice is stored with the exact notice, language and time, in a history that shows any tampering.'],
+  ['Easy withdrawal', 'People withdraw on the same page. Your vendors are told to stop, and must confirm.'], ['Privacy requests', 'Access, correction, erasure, nomination and grievances, each with a due date.'],
+  ['Children', 'Guardian checks, with tracking and advertising blocked.'], ['Breach response', 'A 72-hour clock, draft Board reports and notices to affected people.'],
+  ['Retention', 'Warnings before erasure, legal hold and vendor confirmations.'], ['Vendors and assessments', 'Contracts, impact assessments, audits and a security checklist.'],
+  ['Data map', 'See what data you hold, where, and what your notice misses.'], ['Connect your systems', 'An API, signed webhooks, and the consent form inside your website.'],
 ]
 const STEPS = [['Choose your industry', 'You get ready purposes and a notice. Change the words to match what you do.'], ['Share one link or QR code', 'People read the notice in their language and choose for themselves.'], ['Answer and prove', 'Requests, withdrawals and breaches arrive in one place, each with its due date.']]
 /** A small picture of the real consent page. It is decoration, so screen readers skip it. */
@@ -16,9 +16,9 @@ const Sample = () => <div className="sample" aria-hidden><div className="row bet
   <span className="btn wide">Save my choices</span><p className="stamp"><Check size={16} strokeWidth={3} /> Receipt saved, with notice version and time</p></div>
 export default function Home() {
   return <main>
-    <section className="hero"><div className="in"><div><h1>Ask for consent properly. <em>Prove it later.</em></h1><p>{APP_NAME} helps businesses in India run notices, consent, privacy requests and breach records under the Digital Personal Data Protection Act, 2023.</p><p className="row"><Link className="btn big" href="/signup">Start free for 14 days</Link><Link className="btn big plain" href="/login">Log in</Link></p></div><Sample /></div></section>
+    <section className="hero"><div className="in"><div><h1>Ask for consent properly. Prove it later.</h1><p>{APP_NAME} helps businesses in India run notices, consent, privacy requests and breach records under the Digital Personal Data Protection Act, 2023.</p><p className="row"><Link className="btn big" href="/signup">Start free for 14 days</Link><Link className="btn big plain" href="/login">Log in</Link></p></div><Sample /></div></section>
     <section className="band"><h2>How it works</h2><ol className="steps">{STEPS.map(([t, d]) => <li key={t}><h3>{t}</h3><p>{d}</p></li>)}</ol></section>
-    <section className="band"><h2>What you can do</h2><div className="features">{FEATURES.map(([Icon, t, d]) => <div key={t}><span className="ico"><Icon size={22} aria-hidden /></span><div><h3>{t}</h3><p>{d}</p></div></div>)}</div></section>
+    <section className="band"><h2>What you can do</h2><dl className="features">{FEATURES.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
     <section className="finish"><div className="in"><h2>Ready for your kind of business</h2><p>Start with purposes and a notice already written for {new Intl.ListFormat('en-IN', { type: 'disjunction' }).format(['clinics', 'schools', 'shops', 'lenders', 'insurers', 'employers', 'real estate', 'hotels', 'software', 'gyms', 'NGOs'])}.</p>
       <p className="row"><Link className="btn big" href="/signup">Start free for 14 days</Link>{COMPANY.email && <a className="btn big plain" href={`mailto:${COMPANY.email}`}>Talk to us</a>}</p></div></section>
   </main>

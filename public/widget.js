@@ -18,7 +18,7 @@
   } else {
     var b = document.createElement('button')
     b.type = 'button'; b.textContent = label || 'Privacy choices'; b.onclick = open
-    b.style.cssText = 'font:600 15px system-ui,sans-serif;background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:11px 16px;min-height:44px;cursor:pointer'
+    b.style.cssText = 'font:600 15px system-ui,sans-serif;background:#5a1e5c;color:#fff;border:0;border-radius:8px;padding:11px 16px;min-height:44px;cursor:pointer'
     s.parentNode.insertBefore(b, s)
   }
   window.addEventListener('message', function (e) {

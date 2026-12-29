@@ -19,7 +19,8 @@
     "e2e": "tsx --conditions=react-server tests/e2e.ts"
   },
   "dependencies": {
-    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.1",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "nodemailer": "^11.3.0",
