@@ -27,8 +27,8 @@ async function newPage(phone = false) {
   p.on('console', (m: any) => m.type() === 'error' && !/status of 4/.test(m.text()) && problems.push(m.text())); p.on('pageerror', (e: Error) => problems.push(e.message)); p.on('dialog', (d: any) => d.accept())
   return p
 }
-const noOverflow = async (p: any, name: string) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} scrolls sideways`)
-const secrets: Record<string, string> = {}
+const noOverflow = async (p: any, name: string) => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? '' : [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map(e => e.outerHTML.slice(0, 120)).join('\n') || 'something'), '', `${name} scrolls sideways`)
+const secrets: Record<string, string> = {}, saved: Record<string, string[]> = {}
 const PASS = 'a long test password'
 
 async function business(name: string, email: string, industry: string) {
@@ -44,7 +44,7 @@ async function business(name: string, email: string, industry: string) {
   await p.click('text=Set up two-step login')
   secrets[email] = await p.textContent('code')
   await p.fill('[name=code]', totpAt(secrets[email], Math.floor(Date.now() / 30000)))
-  await p.click('button:text("Turn on")'); await p.waitForURL('**/app')
+  await p.click('button:text("Turn on")'); await p.waitForSelector('text=Save your recovery codes'); saved[email] = await p.locator('.codes code').allTextContents(); await p.click('text=I have saved them'); await p.waitForURL('**/app')
   await p.goto(URL_ + '/app/settings')
   await p.fill('[name=address]', '12 MG Road, Pune'); await p.fill('[name=contact_phone]', '020 5550 1234'); await p.fill('[name=board_complaint_url]', 'https://board.example'); await p.click('text=Save settings'); await p.waitForSelector('text=Saved.')
   await p.goto(URL_ + '/app/notice'); await p.click('text=Publish new version'); await p.waitForSelector('text=is live')
@@ -164,6 +164,28 @@ try {
   assert.equal((await fetch(URL_ + '/app/export/consents')).status, 403)
   step('businesses cannot see each other')
 
+  // Forgotten password, then a lost phone.
+  const LP = 'lost@shop.example', NEWPASS = 'another long password'
+  await business('Lost Shop', LP, 'other')
+  const l = await newPage(true); await l.goto(URL_ + '/login'); await l.screenshot({ path: SHOTS + '/login-phone.png' }); await noOverflow(l, 'login')
+  await l.fill('[name=password]', 'typed'); await l.click('[aria-label="Show password"]'); assert.equal(await l.getAttribute('[name=password]', 'type'), 'text'); await l.click('[aria-label="Hide password"]'); assert.equal(await l.getAttribute('[name=password]', 'type'), 'password')
+  await l.click('text=Forgot password?'); await l.waitForURL('**/forgot'); await l.fill('[name=email]', LP); await l.click('text=Send reset link'); await l.waitForSelector('text=a reset link is on its way')
+  const link = (await wait(() => mail.find(x => x.to === LP && /^Reset/.test(x.subject)))).text.match(/http\S+/)![0]
+  await l.goto(link); await l.fill('[name=password]', 'short'); await l.waitForSelector('text=7 more characters needed'); await l.fill('[name=password]', NEWPASS); await l.waitForSelector('text=Long enough'); await l.click('text=Save password'); await l.waitForSelector('text=Your password is changed')
+  const again = await newPage(); await again.goto(link); await again.waitForSelector('text=This link no longer works')
+  const signIn = async (pass: string, code: string, ok: string) => { await l.goto(URL_ + '/login'); await l.fill('[name=email]', LP); await l.fill('[name=password]', pass); await l.click('button:text("Log in")'); if (!code) return void await l.waitForSelector(ok); await l.click('text=Lost your phone?'); await l.fill('[name=code]', code); await l.click('button:text("Log in")'); await l.waitForSelector(ok) }
+  await signIn(PASS, '', 'text=Wrong email or password')
+  await signIn(NEWPASS, 'AAAAA-AAAAA', 'text=That recovery code is wrong')
+  await signIn(NEWPASS, saved[LP][0].toLowerCase(), 'text=Make new recovery codes'); await wait(() => mail.find(x => x.to === LP && /recovery code was used/.test(x.subject)))
+  await l.click('summary:text("Move to a new phone")'); const move = l.locator('details[open]'); await move.locator('[name=current]').fill(NEWPASS); await move.locator('[name=code]').fill(saved[LP][0]); await move.locator('button:text("Show the new QR code")').click(); await l.waitForSelector('text=wrong or already used')
+  await move.locator('[name=code]').fill(saved[LP][1]); await move.locator('button:text("Show the new QR code")').click(); await l.waitForSelector('text=Scan this with your new phone')
+  const fresh = (await l.locator('#two-step code').first().textContent())!; assert.notEqual(fresh, secrets[LP])
+  await l.fill('#two-step [name=code]', totpAt(secrets[LP], Math.floor(Date.now() / 30000))); await l.click('text=Use this phone'); await l.waitForSelector('text=That code is wrong')
+  await l.fill('#two-step [name=code]', totpAt(fresh, Math.floor(Date.now() / 30000))); await l.click('text=Use this phone'); await l.waitForSelector('text=Save your recovery codes'); await noOverflow(l, 'recovery codes'); await l.click('text=I have saved them'); await l.waitForURL('**/app')
+  await l.click('[aria-label="Open menu"]'); await l.locator('nav.side >> text=Requests').waitFor(); await new Promise(r => setTimeout(r, 300)); await l.screenshot({ path: SHOTS + '/menu-phone.png' }); await l.locator('nav.side >> text=Vendors').click(); await l.waitForURL('**/app/vendors'); await l.locator('nav.side').waitFor({ state: 'hidden' })
+  await signIn(NEWPASS, saved[LP][2], 'text=That recovery code is wrong')
+  step('eye button, forgotten password, lost phone, new phone and phone menu')
+
   // Mobile API. The next time step is used because a code works only once.
   const mob = async (path: string, body?: object, t = '') => { const r = await fetch(URL_ + '/api/mobile/' + path, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${t}` }, body: body && JSON.stringify(body) }); return { status: r.status, ...await r.json() } }
   assert.equal((await mob('login', { email: 'asha@clinic.example', password: PASS })).need_code, true)
@@ -187,7 +209,13 @@ try {
   const spare = problems.length, visitor = await newPage(true)
   await visitor.goto('http://evil.localhost:3113'); await new Promise(r => setTimeout(r, 1500)); assert.equal(await visitor.frameLocator('iframe').locator('[name=contact]').count(), 0, 'must not be framed'); problems.length = spare
   await staff.goto(URL_ + '/app/developers'); await staff.fill('[name=origins]', 'http://localhost:3112\nhttp://shop.localhost:3113'); await staff.click('text=Save websites'); await staff.waitForSelector('text=Saved.')
-  await new Promise(r => setTimeout(r, 31_000)) // the list of approved websites is remembered for 30 seconds
+  const until = Date.now() + 31_000 // the list of approved websites is remembered for 30 seconds, so look at every page meanwhile
+  for (const [path, name] of [['/', 'home'], ['/signup', 'signup'], ['/account', 'account'], ['/app/settings', 'settings'], ['/app/requests', 'requests'], ['/app/breaches', 'breaches'], ['/app/developers', 'developers'], ['/app', 'overview'], ['/app/purposes', 'purposes'], ['/app/people', 'people'], ['/app/assessments', 'assessments'], ['/app/team', 'team'], ['/app/billing', 'billing'], ['/app/agreements', 'agreements'], ['/app/notice', 'notice'], ['/app/notice/ta', 'tamil'], ['/platform', 'platform'], ['/legal/dpa', 'dpa']]) {
+    const r = await staff.goto(URL_ + path); assert.equal(r.status(), 200, path); assert.equal(await staff.locator('text=This page could not be opened').count(), 0, path)
+    await staff.screenshot({ path: `${SHOTS}/${name}.png` }); await noOverflow(staff, path)
+    await staff.setViewportSize({ width: 390, height: 844 }); await new Promise(r => setTimeout(r, 250)); await noOverflow(staff, path + ' (phone)'); await staff.screenshot({ path: `${SHOTS}/${name}-phone.png` }); await staff.setViewportSize({ width: 1200, height: 850 })
+  }
+  await new Promise(r => setTimeout(r, Math.max(0, until - Date.now())))
   await visitor.goto('http://shop.localhost:3113'); const f = visitor.frameLocator('iframe'), from = mail.length
   await f.locator('[name=contact]').fill('inline@example.com'); await f.locator('#code button').click(); await f.locator('[name=code]').waitFor()
   await f.locator('[name=code]').fill((await wait(() => mail.slice(from).find(x => /is your code/.test(x.text)))).text.slice(0, 6)); await f.locator('#code button').click()
@@ -198,11 +226,6 @@ try {
   step('whole form works inside an approved website, and only there')
 
   await staff.goto(URL_ + '/app/audit'); await staff.waitForSelector('text=Every entry is linked and unchanged')
-  for (const [path, name] of [['/', 'home'], ['/app', 'overview'], ['/app/purposes', 'purposes'], ['/app/people', 'people'], ['/app/assessments', 'assessments'], ['/app/team', 'team'], ['/app/billing', 'billing'], ['/app/agreements', 'agreements'], ['/app/notice', 'notice'], ['/app/notice/ta', 'tamil'], ['/platform', 'platform'], ['/legal/dpa', 'dpa']]) {
-    const r = await staff.goto(URL_ + path); assert.equal(r.status(), 200, path); assert.equal(await staff.locator('text=This page could not be opened').count(), 0, path)
-    await staff.screenshot({ path: `${SHOTS}/${name}.png` }); await noOverflow(staff, path)
-    await staff.setViewportSize({ width: 390, height: 844 }); await noOverflow(staff, path + ' (phone)'); if (name === 'overview') await staff.screenshot({ path: `${SHOTS}/overview-phone.png` }); await staff.setViewportSize({ width: 1200, height: 850 })
-  }
   assert.deepEqual(problems, [])
   step('every page opens on desktop and phone without browser errors')
   console.log('ALL PASSED')

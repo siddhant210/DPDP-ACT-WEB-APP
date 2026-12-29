@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import pg from 'pg'
 import { control, withOrg, type Row } from '@/lib/db'
-import { decrypt, encrypt, hashPassword, matchTotp, newTotpSecret, totpAt, verifyPassword } from '@/lib/crypto'
+import { decrypt, encrypt, hashPassword, matchTotp, newTotpSecret, totpAt, verifyPassword, newRecoveryCode, recoveryHash } from '@/lib/crypto'
 import { parseContact } from '@/lib/contact'
 import { ipFrom } from '@/lib/http'
 import { publishNotice } from '@/lib/domain/notice'
@@ -334,5 +334,12 @@ describe('draft languages', () => {
       const t = { [lang]: { intro: 'x', strings: DRAFTS[lang] } }
       expect(missingFor(lang, t, [])).toEqual(['check by a fluent speaker']); expect(missingFor(lang, { [lang]: { ...t[lang], reviewed: true } }, [])).toEqual([])
     }
+  })
+})
+
+describe('recovery codes', () => {
+  it('are readable, long enough, and tied to one person', () => {
+    const c = newRecoveryCode(); expect(c).toMatch(/^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$/)
+    expect(recoveryHash('u1', c.toLowerCase().replace('-', ' '))).toBe(recoveryHash('u1', c)); expect(recoveryHash('u2', c)).not.toBe(recoveryHash('u1', c))
   })
 })

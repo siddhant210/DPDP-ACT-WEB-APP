@@ -1,0 +1,1 @@
+export const Logo = ({ name }: { name: string }) => <span className="logo"><svg viewBox="0 0 64 64" width="28" height="28" aria-hidden><rect width="64" height="64" rx="16" fill="currentColor" /><path d="M17 33l10 10 20-22" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" /></svg>{name}</span>

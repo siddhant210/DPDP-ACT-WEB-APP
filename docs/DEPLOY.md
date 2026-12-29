@@ -120,6 +120,7 @@ sudo bash ~/app/deploy/restore.sh backups/FILE-NAME.dump
 | No lock sign, or a certificate error | The domain was not ready yet. Wait 10 minutes, then run the restart command below |
 | Email does not arrive | Run `sudo bash deploy/email.sh` and enter the details again. Check spam, that the domain says Verified in SES, and that production access is approved |
 | `Permission denied (publickey)` | The deploy key was not added to GitHub (Step 6) |
+| Someone lost their phone | They log in with a recovery code: **Lost your phone?** on the login page. No codes either? First make sure it is really them, then run `sudo bash deploy/reset-login.sh their@email.com` |
 | The answers were wrong, or the keys were seen by someone, and nobody has signed up yet | Run `sudo bash deploy/start-over.sh`, then `sudo bash deploy/setup.sh`. It refuses if there are accounts |
 | Setup stopped halfway | Read the last lines. Fix the problem, then run `sudo bash deploy/update.sh`. It continues with the answers you gave |
 

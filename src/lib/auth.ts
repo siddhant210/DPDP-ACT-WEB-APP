@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { control, type Row } from './db'
 import { isProd, PLATFORM_ADMINS, REQUIRE_MFA } from './config'
-import { decrypt, matchTotp, newToken, sha256, verifyPassword } from './crypto'
+import { decrypt, matchTotp, newToken, recoveryHash, sha256, verifyPassword } from './crypto'
 import { rateLimit } from './http'
 import { UserError } from './errors'
 
@@ -75,13 +75,18 @@ export async function clearSession(s: Session) {
 }
 
 /** Checks password and authenticator code. Returns the user id, or asks for the code. */
-export async function checkLogin(email: string, password: string, code: string, ip: string): Promise<{ userId: string } | { needCode: true }> {
+export async function checkLogin(email: string, password: string, code: string, ip: string): Promise<{ userId: string; recovery?: boolean } | { needCode: true }> {
   await rateLimit('login-ip', ip, 60, 900)
   await rateLimit('login', email, 10, 900)
   const u = await control.one('SELECT id, password_hash, totp_secret_enc, totp_enabled, totp_last_step FROM users WHERE email = $1', [email])
   if (!(await verifyPassword(password, u?.password_hash)) || !u) throw new UserError('Wrong email or password.', 401)
   if (u.totp_enabled) {
     if (!code) return { needCode: true }
+    if (/[a-z]/i.test(code) || code.replace(/\W/g, '').length === 10) { // a recovery code, for a lost phone
+      const used = await control.one('UPDATE user_recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING 1', [u.id, recoveryHash(u.id, code)])
+      if (!used) throw new UserError('That recovery code is wrong or already used.', 401)
+      return { userId: u.id, recovery: true }
+    }
     const step = matchTotp(decrypt(u.totp_secret_enc, u.id), code.replace(/\s/g, ''), u.totp_last_step)
     const claimed = step && await control.one('UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2 RETURNING id', [u.id, step])
     if (!claimed) throw new UserError('That code is wrong or already used.', 401)

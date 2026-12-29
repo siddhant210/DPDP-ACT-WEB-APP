@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { bearer, body, respond } from '@/lib/api'
+import { tellRecoveryUsed } from '@/lib/messages'
 import { can, checkLogin, createSession, readSession, type Role } from '@/lib/auth'
 import { REQUIRE_MFA } from '@/lib/config'
 import { control, audit, withOrg } from '@/lib/db'
@@ -43,8 +44,9 @@ export const GET = async (req: Request, ctx: Ctx) => { const [what, id] = (await
 export const POST = async (req: Request, ctx: Ctx) => { const [what, id] = (await ctx.params).path; return respond(async () => {
   const b = await body(req)
   if (what === 'login') {
-    const f = z.object({ email: z.string().trim().toLowerCase().max(254), password: z.string().max(200), code: z.string().max(10).default('') }).parse(b)
+    const f = z.object({ email: z.string().trim().toLowerCase().max(254), password: z.string().max(200), code: z.string().max(20).default('') }).parse(b)
     const r = await checkLogin(f.email, f.password, f.code, ipFrom(req.headers))
+    if ('recovery' in r) await tellRecoveryUsed(f.email)
     return 'needCode' in r ? { need_code: true } : { token: await createSession(r.userId, 'mobile') }
   }
   if (what === 'logout') { const s = await readSession(bearer(req), 'mobile'); if (s) await control.rows('DELETE FROM sessions WHERE token_hash = $1', [s.tokenHash]); return { ok: true } }
