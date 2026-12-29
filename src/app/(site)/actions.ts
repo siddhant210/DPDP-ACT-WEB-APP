@@ -3,9 +3,9 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { audit, control, withOrg } from '@/lib/db'
-import { decrypt, encrypt, hashPassword, matchTotp, newToken, newTotpSecret, sha256, verifyPassword } from '@/lib/crypto'
+import { decrypt, encrypt, hashPassword, matchTotp, newRecoveryCode, newToken, recoveryHash, newTotpSecret, sha256, verifyPassword } from '@/lib/crypto'
 import { checkLogin, clearSession, createSession, requireUser, setSessionCookie } from '@/lib/auth'
-import { deliver } from '@/lib/messages'
+import { deliver, tellRecoveryUsed } from '@/lib/messages'
 import { APP_NAME, APP_URL } from '@/lib/config'
 import { clientIp, rateLimit } from '@/lib/http'
 import { email, guard, password, read, text } from '@/lib/action'
@@ -76,10 +76,11 @@ export async function addOrganisation(_: Result, form: FormData): Promise<Result
 }
 export async function login(_: Result, form: FormData): Promise<Result> {
   return guard(async () => {
-    const f = read({ email, password: z.string().max(200), code: z.string().max(10).default('') }, form)
+    const f = read({ email, password: z.string().max(200), code: z.string().max(20).default('') }, form)
     const r = await checkLogin(f.email, f.password, f.code, await clientIp())
     if ('needCode' in r) return { step: 'code' }
     await setSessionCookie(await createSession(r.userId, 'web'))
+    if (r.recovery) { await tellRecoveryUsed(f.email); redirect('/account#two-step') }
     redirect('/app')
   }).then(r => r.error && form.has('code') ? { ...r, step: 'code' } : r)
 }
@@ -116,7 +117,8 @@ export async function reset(_: Result, form: FormData): Promise<Result> {
     const t = await useToken(f.token, 'reset')
     await control.rows('UPDATE users SET password_hash = $2, email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1', [t.user_id, await hashPassword(f.password)])
     await control.rows('DELETE FROM sessions WHERE user_id = $1', [t.user_id])
-    redirect('/login')
+    await deliver({ channel: 'email', to: t.email, subject: `Your ${APP_NAME} password was changed`, text: `If this was not you, reset it now: ${APP_URL}/forgot` }).catch(() => {})
+    redirect('/login?done=reset')
   })
 }
 export async function acceptInvite(_: Result, form: FormData): Promise<Result> {
@@ -154,18 +156,45 @@ export async function startMfa(): Promise<Result> {
     return {}
   })
 }
+async function makeCodes(userId: string) {
+  const codes = Array.from({ length: 8 }, newRecoveryCode)
+  await control.rows('WITH gone AS (DELETE FROM user_recovery_codes WHERE user_id = $1) INSERT INTO user_recovery_codes (user_id, code_hash) SELECT $1, unnest($2::text[])', [userId, codes.map(c => recoveryHash(userId, c))])
+  return codes
+}
 export async function confirmMfa(_: Result, form: FormData): Promise<Result> {
   return guard(async () => {
     const s = await requireUser(), f = read({ code: text(10) }, form)
     await rateLimit('mfa', s.userId, 10, 900)
-    const u = (await control.one('SELECT totp_secret_enc, totp_enabled FROM users WHERE id = $1', [s.userId]))!
-    if (u.totp_enabled || !u.totp_secret_enc) throw new UserError('Start again.')
-    const step = matchTotp(decrypt(u.totp_secret_enc, s.userId), f.code.replace(/\s/g, ''), 0)
+    const u = (await control.one(`SELECT CASE WHEN totp_enabled THEN CASE WHEN totp_next_at > now() - interval '15 minutes' THEN totp_next_enc END ELSE totp_secret_enc END AS enc FROM users WHERE id = $1`, [s.userId]))!
+    if (!u.enc) throw new UserError('This took too long. Start again.')
+    const step = matchTotp(decrypt(u.enc, s.userId), f.code.replace(/\s/g, ''), 0)
     if (!step) throw new UserError('That code is wrong. Check that your phone’s time is correct.')
-    await control.rows('UPDATE users SET totp_enabled = true, totp_last_step = $2 WHERE id = $1', [s.userId, step])
+    await control.rows('UPDATE users SET totp_secret_enc = $3, totp_next_enc = NULL, totp_next_at = NULL, totp_enabled = true, totp_last_step = $2 WHERE id = $1', [s.userId, step, u.enc])
     await control.rows('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [s.userId, s.tokenHash])
-    redirect('/app')
+    return { codes: await makeCodes(s.userId) }
   })
+}
+/** Sensitive changes need the password and a current code (or a recovery code) again. */
+async function prove(form: FormData) {
+  const s = await requireUser(), f = read({ current: z.string().max(200), code: text(20) }, form)
+  if (!s.mfa) throw new UserError('Turn on two-step login first.')
+  await checkLogin(s.email, f.current, f.code, await clientIp())
+  return s
+}
+export async function newCodes(_: Result, form: FormData): Promise<Result> {
+  return guard(async () => ({ codes: await makeCodes((await prove(form)).userId) }))
+}
+export async function newPhone(_: Result, form: FormData): Promise<Result> {
+  return guard(async () => {
+    const s = await prove(form)
+    await control.rows('UPDATE users SET totp_next_enc = $2, totp_next_at = now() WHERE id = $1', [s.userId, encrypt(newTotpSecret(), s.userId)])
+    await deliver({ channel: 'email', to: s.email, subject: `Two-step login is being moved to a new phone`, text: `Someone started moving two-step login for your ${APP_NAME} account to a new phone. If this was not you, change your password now: ${APP_URL}/forgot` }).catch(() => {})
+    revalidatePath('/account')
+    return {}
+  })
+}
+export async function cancelPhone(): Promise<Result> {
+  return guard(async () => { const s = await requireUser(); await control.rows('UPDATE users SET totp_next_enc = NULL, totp_next_at = NULL WHERE id = $1', [s.userId]); revalidatePath('/account'); return {} })
 }
 async function recheck(userId: string, pass: string) {
   await rateLimit('recheck', userId, 8, 900)

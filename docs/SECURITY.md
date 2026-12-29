@@ -8,7 +8,7 @@
 | Database copy is stolen | Names, contacts, guardians, nominees, request text and message text use AES-256-GCM. The keys are not in the database. |
 | Finding people without storing plain contacts | A keyed hash per organisation, so the same person has a different hash at each business |
 | Someone edits consent history | No update or delete rights, triggers that refuse changes, and a SHA-256 chain that shows edits, even by a database administrator |
-| Stolen passwords | scrypt hashes, two-step login required, attempt limits, 2-hour idle logout |
+| Stolen passwords | scrypt hashes, two-step login required, one-time recovery codes stored only as keyed hashes, attempt limits, 2-hour idle logout |
 | Code guessing | 6-digit codes last 10 minutes, allow 5 tries, and are limited per person and per address |
 | Script injection and clickjacking | Strict content security policy with a nonce. Only websites that a business approved can show its consent page inside their page; nothing else can be framed. |
 | Webhooks used to reach private servers | HTTPS only, public addresses only, checked at connection time, redirects not followed |

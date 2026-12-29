@@ -23,16 +23,16 @@ The app sends login links and codes by email. **Without email nobody can sign up
 2. Open **Identities** > **Create identity** > **Domain**. Type `yourcompany.in` and create it.
 3. AWS shows some DNS records. Add each one in your domain seller's **DNS** page, exactly as shown. Wait until SES says **Verified**. It is often quick but can take up to 72 hours.
 4. Open **Account dashboard** > **Get set up** > **Request production access**. Choose **Transactional**, and explain: "Login codes, consent receipts and privacy notices for registered users." Until AWS approves, email goes only to addresses you verified in SES.
-5. Open **SMTP settings** > **Create SMTP credentials**. **Save the username and password.** AWS shows the password only once.
+5. Open **SMTP settings** > **Create SMTP credentials** and download the CSV file. AWS shows the password only once. Open the file in Notepad, not Excel. If AWS offers two types, both work: **Mail Manager** (username starts with `inp-`, use the server name from the file and the plain values, not the base64 ones) or **IAM user** (username starts with `AKIA`).
 
 While you wait for approval, you can test by adding your own email under **Identities** > **Create identity** > **Email address**.
 
 ## Step 4. Make the server
 
 1. In the AWS search box type **Lightsail** and open it. Choose **Create instance**.
-2. Location: **Mumbai**. Platform: **Linux/Unix**. Choose **OS Only** > **Ubuntu 24.04**.
+2. Location: **Mumbai**. Platform: **Linux operating system** (not "Linux apps"), then **Ubuntu 24.04**.
 3. Turn on **Automatic snapshots**. This is your backup outside the server.
-4. Choose the plan with **4 GB memory**. Name it `consentdesk` and create it.
+4. Choose the plan with **4 GB memory** (2 GB is enough for a test). Name it `consentdesk` and create it.
 5. Open the server > **Networking** > **Attach static IP**. Write down the number, for example `13.200.1.2`.
 6. On the same page, under **IPv4 Firewall** > **Add rule** > **HTTPS** > **Create**. The list must have only SSH (22), HTTP (80) and HTTPS (443).
 
@@ -120,6 +120,8 @@ sudo bash ~/app/deploy/restore.sh backups/FILE-NAME.dump
 | No lock sign, or a certificate error | The domain was not ready yet. Wait 10 minutes, then run the restart command below |
 | Email does not arrive | Run `sudo bash deploy/email.sh` and enter the details again. Check spam, that the domain says Verified in SES, and that production access is approved |
 | `Permission denied (publickey)` | The deploy key was not added to GitHub (Step 6) |
+| Someone lost their phone | They log in with a recovery code: **Lost your phone?** on the login page. No codes either? First make sure it is really them, then run `sudo bash deploy/reset-login.sh their@email.com` |
+| The answers were wrong, or the keys were seen by someone, and nobody has signed up yet | Run `sudo bash deploy/start-over.sh`, then `sudo bash deploy/setup.sh`. It refuses if there are accounts |
 | Setup stopped halfway | Read the last lines. Fix the problem, then run `sudo bash deploy/update.sh`. It continues with the answers you gave |
 
 Restart the web door:

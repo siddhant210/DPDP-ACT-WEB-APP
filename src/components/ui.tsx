@@ -8,5 +8,5 @@ export function Due({ at, done }: { at: Date | string; done?: boolean }) {
 const span = (h: number) => h < 72 ? `${Math.ceil(h)} hours` : `${Math.floor(h / 24)} days`
 export function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
   if (!rows.length) return <p className="muted">{empty}</p>
-  return <div className="scroll"><table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
+  return <div className="scroll"><table className="stack"><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={head[j]}>{c}</td>)}</tr>)}</tbody></table></div>
 }

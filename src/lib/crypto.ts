@@ -55,6 +55,9 @@ const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 export function newTotpSecret() {
   return [...randomBytes(32)].map(b => B32[b & 31]).join('')
 }
+/** 10 characters without look-alikes, about 49 bits. */
+export const newRecoveryCode = () => { const c = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', x = Array.from({ length: 10 }, () => c[randomInt(c.length)]).join(''); return `${x.slice(0, 5)}-${x.slice(5)}` }
+export const recoveryHash = (userId: string, code: string) => keyedHash('recovery', userId, code.toUpperCase().replace(/[^A-Z0-9]/g, ''))
 export function totpAt(secret: string, step: number) {
   const bits = [...secret].map(c => B32.indexOf(c).toString(2).padStart(5, '0')).join('')
   const k = Buffer.from((bits.match(/.{8}/g) ?? []).map(b => parseInt(b, 2)))

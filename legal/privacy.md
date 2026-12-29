@@ -12,7 +12,7 @@ We are the Data Fiduciary for this data:
 
 | Data | Why | How long |
 |---|---|---|
-| Name, email, password (stored only as a one-way hash), two-step login key | To run and protect your account | Until you delete your account |
+| Name, email, password (stored only as a one-way hash), two-step login key, recovery codes (one-way hash) | To run and protect your account | Until you delete your account |
 | Your organisation, role and actions under a random id | To give access and keep an audit trail | For the length of the organisation's contract, and at least one year for security logs |
 | Name, job title, internet address and time when you accept an agreement | To prove the agreement | 8 years after the contract ends |
 | Payment references and amounts | Tax and accounting law. We never receive your card number. | 8 years |

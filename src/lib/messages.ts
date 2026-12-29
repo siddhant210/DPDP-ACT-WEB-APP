@@ -1,6 +1,6 @@
 import 'server-only'
 import nodemailer, { type Transporter } from 'nodemailer'
-import { APP_NAME, MESSAGE_MODE } from './config'
+import { APP_NAME, APP_URL, MESSAGE_MODE } from './config'
 import { encrypt } from './crypto'
 import type { Tx } from './db'
 
@@ -33,3 +33,6 @@ export async function queueMessage(tx: Tx, orgId: string, principalId: string | 
   await tx.rows('INSERT INTO messages (org_id, principal_id, kind, payload_enc) VALUES ($1,$2,$3,$4)',
     [orgId, principalId, kind, encrypt(JSON.stringify(m), orgId)])
 }
+
+/** Someone logged in without the phone. The owner of the account should know at once. */
+export const tellRecoveryUsed = (to: string) => deliver({ channel: 'email', to, subject: `A recovery code was used on your ${APP_NAME} account`, text: `Someone logged in with your password and a recovery code. If this was not you, change your password now: ${APP_URL}/forgot` }).catch(() => {})

@@ -39,7 +39,7 @@ function Login({ done }: { done: () => void }) {
   }
   return <Page title="Log in"><Card>
     <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" /><Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" autoCapitalize="none" />
-    {ask && <Field label="6-digit code from your authenticator app" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" maxLength={7} autoFocus />}
+    {ask && <Field label="6-digit code from your authenticator app, or a recovery code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} autoComplete="one-time-code" maxLength={20} autoFocus />}
     {error ? <Text accessibilityLiveRegion="polite" style={s.bad}>{error}</Text> : null}<Btn title="Log in" busy={busy} onPress={go} /></Card>
     <Text style={s.muted}>For teams that already use this service at work. Set up your account on the website first.</Text></Page>
 }
