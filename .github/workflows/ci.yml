@@ -45,7 +45,7 @@ jobs:
       - run: sudo bash deploy/update.sh
       - name: Lost phone
         run: |
-          sql() { sudo docker compose exec -T db psql -U postgres -d dpdp -qtAc "$1"; }
+          sql() { sudo docker compose -f deploy/docker-compose.yml exec -T db psql -U postgres -d dpdp -qtAc "$1"; }
           sql "INSERT INTO users (email, name, password_hash, totp_enabled) VALUES ('lost@example.com', 'Lost', 'x', true)"
           if echo YES | sudo bash deploy/reset-login.sh nobody@example.com; then exit 1; fi
           echo YES | sudo bash deploy/reset-login.sh lost@example.com
