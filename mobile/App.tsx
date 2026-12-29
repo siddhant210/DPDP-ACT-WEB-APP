@@ -27,7 +27,7 @@ function useLoad<T>(path: string, onLogout: () => void) {
 function Page({ title, back, state, children }: { title: string; back?: () => void; state?: { error: string; busy: boolean; data: unknown; load: () => void }; children: React.ReactNode }) {
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page} refreshControl={state ? <RefreshControl refreshing={state.busy && !!state.data} onRefresh={state.load} /> : undefined}>
     {back && <Pressable accessibilityRole="button" onPress={back} style={s.back}><Text style={s.link}>‹ Back</Text></Pressable>}<Text accessibilityRole="header" style={s.h1}>{title}</Text>
-    {state?.error ? <Card><Text style={s.bad}>{state.error}</Text><Btn title="Try again" onPress={state.load} /></Card> : null}{state && !state.data && state.busy ? <ActivityIndicator size="large" color={GREEN} /> : children}
+    {state?.error ? <Card><Text style={s.bad}>{state.error}</Text><Btn title="Try again" onPress={state.load} /></Card> : null}{state && !state.data && state.busy ? <ActivityIndicator size="large" color={BRAND} /> : children}
   </ScrollView>
 }
 
@@ -82,16 +82,16 @@ export default function App() {
   const out = useCallback(() => { void remember(null); setUser(false); setScreen({ name: 'home' }) }, [])
   useEffect(() => { const h = BackHandler.addEventListener('hardwareBackPress', () => { if (!user || screen.name === 'home') return false; setScreen(screen.name === 'request' ? { name: 'requests' } : { name: 'home' }); return true }); return () => h.remove() }, [screen, user])
   const tabs: [Screen['name'], string][] = [['home', 'Home'], ['requests', 'Requests'], ['breaches', 'Breaches'], ['account', 'Account']]
-  return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#f5f7f9' }}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    {!ready ? <ActivityIndicator style={{ flex: 1 }} size="large" color={GREEN} /> : !user ? <Login done={() => setUser(true)} /> : <>
+  return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#ffffff' }}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    {!ready ? <ActivityIndicator style={{ flex: 1 }} size="large" color={BRAND} /> : !user ? <Login done={() => setUser(true)} /> : <>
       <View style={{ flex: 1 }}>{screen.name === 'home' ? <HomeScreen go={setScreen} out={out} /> : screen.name === 'requests' ? <Requests go={setScreen} out={out} /> : screen.name === 'request' ? <Request id={screen.id} back={() => setScreen({ name: 'requests' })} out={out} /> : screen.name === 'breaches' ? <Breaches out={out} /> : <Account out={out} />}</View>
-      <View style={s.tabs} accessibilityRole="tablist">{tabs.map(([n, t]) => { const on = screen.name === n || (n === 'requests' && screen.name === 'request'); return <Pressable key={n} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab} onPress={() => setScreen({ name: n } as Screen)}><Text style={{ fontWeight: on ? '700' : '400', color: on ? GREEN : INK }}>{t}</Text></Pressable> })}</View></>}
+      <View style={s.tabs} accessibilityRole="tablist">{tabs.map(([n, t]) => { const on = screen.name === n || (n === 'requests' && screen.name === 'request'); return <Pressable key={n} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab} onPress={() => setScreen({ name: n } as Screen)}><Text style={{ fontWeight: on ? '700' : '400', color: on ? BRAND : INK }}>{t}</Text></Pressable> })}</View></>}
   </KeyboardAvoidingView></SafeAreaView></SafeAreaProvider>
 }
-const INK = '#171c2b', GREEN = '#065f46', RED = '#9f2222'
+const INK = '#25122b', BRAND = '#5a1e5c', RED = '#9f2222'
 const s = StyleSheet.create({
   page: { padding: 18, paddingBottom: 40 }, h1: { fontSize: 26, fontWeight: '700', color: INK, marginBottom: 14 }, h2: { fontSize: 17, fontWeight: '700', color: INK, marginBottom: 4 }, big: { fontSize: 32, fontWeight: '700', color: INK }, text: { fontSize: 16, lineHeight: 23, color: INK }, muted: { fontSize: 14, color: '#566075', marginBottom: 6 }, bad: { color: RED, fontSize: 15, marginBottom: 10 },
   card: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#dbe1e8', borderRadius: 12, padding: 16, marginBottom: 12 }, label: { fontSize: 14, fontWeight: '600', color: INK, marginBottom: 5 }, input: { borderWidth: 1, borderColor: '#b9c2ce', borderRadius: 8, padding: 12, fontSize: 16, color: INK, backgroundColor: '#fff' },
-  btn: { backgroundColor: GREEN, borderWidth: 1, borderColor: GREEN, borderRadius: 8, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 }, plain: { backgroundColor: '#fff', borderColor: '#b9c2ce' }, btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  tag: { alignSelf: 'flex-start', backgroundColor: '#e9edf2', color: '#3c465a', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, fontSize: 13, fontWeight: '600', overflow: 'hidden', marginVertical: 5 }, tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: '#dbe1e8', backgroundColor: '#fff' }, tab: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center' }, back: { minHeight: 44, justifyContent: 'center' }, link: { color: GREEN, fontSize: 16, fontWeight: '600' },
+  btn: { backgroundColor: BRAND, borderWidth: 1, borderColor: BRAND, borderRadius: 8, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 }, plain: { backgroundColor: '#fff', borderColor: '#b9c2ce' }, btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  tag: { alignSelf: 'flex-start', backgroundColor: '#e9edf2', color: '#3c465a', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, fontSize: 13, fontWeight: '600', overflow: 'hidden', marginVertical: 5 }, tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: '#dbe1e8', backgroundColor: '#fff' }, tab: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center' }, back: { minHeight: 44, justifyContent: 'center' }, link: { color: BRAND, fontSize: 16, fontWeight: '600' },
 })
