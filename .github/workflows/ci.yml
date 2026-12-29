@@ -39,6 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo bash deploy/setup.sh < tests/deploy-answers.txt
+      - run: sudo bash deploy/start-over.sh && sudo bash deploy/setup.sh < tests/deploy-answers.txt
       - run: sudo bash deploy/backup.sh
       - run: echo RESTORE | sudo bash deploy/restore.sh "backups/$(sudo ls deploy/backups | tail -1)"
       - run: sudo bash deploy/update.sh

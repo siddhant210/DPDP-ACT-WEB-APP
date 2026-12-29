@@ -26,11 +26,18 @@ start_app() {
   docker image prune -f > /dev/null # removes the previous version of the app
 }
 
+clean() { # removes what some terminals add around pasted text, and spaces at both ends
+  local s="$1"
+  s="${s//$'\e[200~'/}"; s="${s//$'\e[201~'/}"; s="${s//$'\r'/}"
+  s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+readable() { [[ "$1" != *[[:cntrl:]]* ]] && printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1; }
 ask() { # ask VARIABLE "Question" [pattern] [default]
   local v
   while true; do
     read -rp "$2${4:+ [$4]}: " v || die "No answer received."
-    v="${v:-${4:-}}"
+    v=$(clean "$v"); v="${v:-${4:-}}"
+    if ! readable "$v"; then echo "  There is a hidden or broken character in that answer. Please type it again."; continue; fi
     if [[ "$v" == *"'"* || "$v" == *\\* ]]; then echo "  Please do not use ' or \\ here."; continue; fi
     if [[ "$v" =~ ${3:-.} ]]; then printf -v "$1" '%s' "$v"; return; fi
     echo "  That does not look right. Please try again."
@@ -38,16 +45,24 @@ ask() { # ask VARIABLE "Question" [pattern] [default]
 }
 MAIL_RE='^[^ @]+@[^ @]+\.[a-zA-Z]{2,}$'
 ask_email() {
-  say "Now your email service (Amazon SES > SMTP settings)"
+  say "Now your email service. Use the values from the file you downloaded in Amazon SES > SMTP settings"
   ask MAIL_FROM "Send emails from (example: no-reply@yourcompany.in)" "$MAIL_RE"
   ask SMTP_HOST "SMTP server" '^[a-zA-Z0-9.-]+$' email-smtp.ap-south-1.amazonaws.com
-  ask SMTP_USER "SMTP username"
+  local port=465; [[ "$SMTP_HOST" == *.mail-manager-smtp.* ]] && port=587
+  ask SMTP_PORT "SMTP port" '^(465|587|2587|2465)$' "$port"
+  while true; do
+    ask SMTP_USER "SMTP username"
+    [[ "$(printf '%s' "$SMTP_USER" | base64 -d 2>/dev/null | tr -d '\0')" != inp-* ]] && break
+    echo "  That is the base64 version. Use the plain username, which starts with inp-, and the plain password."
+  done
   read -rsp "SMTP password (hidden while you paste): " SMTP_PASS || die "No answer received."; echo
+  SMTP_PASS=$(clean "$SMTP_PASS")
   [ -n "$SMTP_PASS" ] || die "The SMTP password is empty."
 }
 enc() { local s="$1" out="" i c; for ((i = 0; i < ${#s}; i++)); do c="${s:i:1}"; case "$c" in [a-zA-Z0-9.~_-]) out+="$c" ;; *) out+=$(printf '%%%02X' "'$c") ;; esac; done; printf '%s' "$out"; }
 email_settings() {
-  echo "SMTP_URL='smtps://$(enc "$SMTP_USER"):$(enc "$SMTP_PASS")@$SMTP_HOST:465'"
+  local kind=smtps end=""; case "$SMTP_PORT" in *587) kind=smtp end="?requireTLS=true" ;; esac # both are always encrypted
+  echo "SMTP_URL='$kind://$(enc "$SMTP_USER"):$(enc "$SMTP_PASS")@$SMTP_HOST:$SMTP_PORT$end'"
   echo "MAIL_FROM='\"${APP_NAME//\"/}\" <$MAIL_FROM>'"
 }
 check_email() { # logs in to the email service without sending anything
