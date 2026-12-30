@@ -8,6 +8,7 @@ const GST = 0.18
 export const priceWithGst = (p: Plan) => Math.round((PLANS[p].price ?? 0) * (1 + GST))
 export const paymentsEnabled = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET)
 
+/** Not used by any page now: plans are agreed directly and set on the Platform admin page. */
 export async function createPaymentLink(orgId: string, plan: 'starter' | 'growth', email: string) {
   if (!paymentsEnabled()) throw new UserError('Online payment is not switched on yet. Please contact us.')
   const amount = priceWithGst(plan)
@@ -15,7 +16,7 @@ export async function createPaymentLink(orgId: string, plan: 'starter' | 'growth
   const r = await fetch('https://api.razorpay.com/v1/payment_links', {
     method: 'POST', signal: AbortSignal.timeout(15_000),
     headers: { 'content-type': 'application/json', authorization: 'Basic ' + Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64') },
-    body: JSON.stringify({ amount, currency: 'INR', reference_id: p.id, description: `${APP_NAME} ${PLANS[plan].name}, 1 year`, customer: { email }, callback_url: `${APP_URL}/app/billing`, callback_method: 'get' }),
+    body: JSON.stringify({ amount, currency: 'INR', reference_id: p.id, description: `${APP_NAME} ${PLANS[plan].name}, 1 year`, customer: { email }, callback_url: `${APP_URL}/app`, callback_method: 'get' }),
   })
   const j = await r.json().catch(() => ({}))
   if (!r.ok || !/^https:\/\//.test(j.short_url)) { console.error('razorpay', r.status); throw new UserError('The payment service did not answer. Please try again.') }

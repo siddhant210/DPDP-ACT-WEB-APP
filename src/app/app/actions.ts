@@ -5,7 +5,7 @@ import { audit, control, withOrg } from '@/lib/db'
 import { encrypt, newToken, sha256 } from '@/lib/crypto'
 import { can, type Role, type Staff } from '@/lib/auth'
 import { email, optional, read, staffAction, text, tick } from '@/lib/action'
-import { APP_NAME, APP_URL, PLANS } from '@/lib/config'
+import { APP_NAME, APP_URL } from '@/lib/config'
 import { parseContact } from '@/lib/contact'
 import { UserError } from '@/lib/errors'
 import { clientIp, rateLimit } from '@/lib/http'
@@ -19,7 +19,6 @@ import { addressOf, assertCanAdd, contactHash, createPrincipal, erasePrincipal, 
 import { recordConsent } from '@/lib/domain/consent'
 import { notifyPeople } from '@/lib/domain/breach'
 import { checkWebhookUrl } from '@/lib/domain/webhooks'
-import { createPaymentLink } from '@/lib/payments'
 import { confirmTasks, newNonce } from '@/lib/domain/vendors'
 import { ASSET_KINDS, suggestedAssets } from '@/lib/datamap'
 
@@ -299,7 +298,7 @@ export const saveOrigins = staffAction('admin', async (s, form) => {
   return { ok: 'Saved.' }
 })
 
-// ── Settings, team, billing ──
+// ── Settings, team ──
 export const saveSettings = staffAction('admin', async (s, form) => {
   const f = read({ name: text(100), legal_name: text(200), address: text(500), contact_name: text(120), contact_email: email, contact_phone: optional(40), contact_is_dpo: tick, board_complaint_url: z.url({ protocol: /^https$/, error: 'must be a full https:// address' }), is_significant: tick, allow_children: tick, auto_erase: tick, age_check: tick, guardian_check_url: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'must be a full https:// address' })]).default(''), request_sla_days: z.coerce.number().int().min(1).max(90) }, form)
   if (f.is_significant && !f.contact_is_dpo) throw new UserError('A Significant Data Fiduciary must appoint a Data Protection Officer based in India (section 10).')
@@ -333,8 +332,4 @@ export const setRole = staffAction('admin', async (s, form) => {
     await audit(tx, s.orgId, by(s), 'team.changed', `user:${f.user}`, { from: m.role, to: f.role })
   })
   return { ok: 'Saved.' }
-})
-export const buy = staffAction('own', async (s, form) => {
-  const { plan } = read({ plan: z.enum(['starter', 'growth']) }, form)
-  return { ok: `${PLANS[plan].name} plan for one year.`, link: await createPaymentLink(s.orgId, plan, s.email) }
 })

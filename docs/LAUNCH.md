@@ -52,7 +52,8 @@ The server refuses to start in production if important settings are missing.
 
 - [ ] Email: a provider with SPF, DKIM and DMARC set for your domain.
 - [ ] SMS: DLT registration, an approved sender and templates, and a small adapter at `SMS_GATEWAY_URL`. Until then only email works.
-- [ ] Razorpay: finish KYC, set the keys, add the webhook `APP_URL/api/razorpay` with the event `payment_link.paid`, and make one real test payment. Send GST invoices from your accounting software.
+- [ ] Plans: there is no billing page inside a workspace. Agree the price with each business, then set its plan and end date on the Platform admin page before its 14-day trial ends.
+- [ ] Razorpay, only if you bring online payment back (it needs a page with a Buy button): finish KYC, set the keys, add the webhook `APP_URL/api/razorpay` with the event `payment_link.paid`, and make one real test payment. Send GST invoices from your accounting software.
 
 ## 5. Android app
 
