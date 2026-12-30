@@ -1,11 +1,11 @@
 'use client'
-import { ClipboardCheck, Code, CreditCard, Database, FileText, Handshake, Inbox, LayoutDashboard, ListChecks, Menu, ScrollText, Settings, ShieldAlert, Signature, Truck, Users, UserCog, X } from 'lucide-react'
+import { ClipboardCheck, Code, Database, FileText, Handshake, Inbox, LayoutDashboard, ListChecks, Menu, ScrollText, Settings, ShieldAlert, Signature, Truck, Users, UserCog, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Logo } from './logo'
 
-const ICONS: Record<string, typeof Menu> = { '/app': LayoutDashboard, '/app/people': Users, '/app/requests': Inbox, '/app/breaches': ShieldAlert, '/app/purposes': ListChecks, '/app/notice': FileText, '/app/data': Database, '/app/vendors': Truck, '/app/assessments': ClipboardCheck, '/app/audit': ScrollText, '/app/developers': Code, '/app/team': UserCog, '/app/settings': Settings, '/app/billing': CreditCard, '/app/agreements': Signature }
+const ICONS: Record<string, typeof Menu> = { '/app': LayoutDashboard, '/app/people': Users, '/app/requests': Inbox, '/app/breaches': ShieldAlert, '/app/purposes': ListChecks, '/app/notice': FileText, '/app/data': Database, '/app/vendors': Truck, '/app/assessments': ClipboardCheck, '/app/audit': ScrollText, '/app/developers': Code, '/app/team': UserCog, '/app/settings': Settings, '/app/agreements': Signature }
 export type Links = [group: string, links: [href: string, name: string][]][]
 
 export function Shell({ app, org, person, groups, children }: { app: string; org: string; person: string; groups: Links; children: React.ReactNode }) {

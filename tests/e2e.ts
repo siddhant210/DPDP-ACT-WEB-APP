@@ -167,6 +167,7 @@ try {
   await rival.goto(URL_ + '/platform'); await rival.waitForURL('**/account')
   await c.goto(portal2); await c.waitForSelector('[name=contact]') // a session at one business is not valid at another
   assert.equal((await fetch(URL_ + '/app/export/consents')).status, 403)
+  assert.equal((await staff.goto(URL_ + '/app/billing')).status(), 404); await staff.goto(URL_ + '/app'); assert.equal(await staff.locator('a[href="/app/billing"]').count(), 0)
   step('businesses cannot see each other')
 
   // Forgotten password, then a lost phone.
@@ -215,7 +216,7 @@ try {
   await visitor.goto('http://evil.localhost:3113'); await new Promise(r => setTimeout(r, 1500)); assert.equal(await visitor.frameLocator('iframe').locator('[name=contact]').count(), 0, 'must not be framed'); problems.length = spare
   await staff.goto(URL_ + '/app/developers'); await staff.fill('[name=origins]', 'http://localhost:3112\nhttp://shop.localhost:3113'); await staff.click('text=Save websites'); await staff.waitForSelector('text=Saved.')
   const until = Date.now() + 31_000 // the list of approved websites is remembered for 30 seconds, so look at every page meanwhile
-  for (const [path, name] of [['/', 'home'], ['/signup', 'signup'], ['/account', 'account'], ['/app/settings', 'settings'], ['/app/requests', 'requests'], ['/app/breaches', 'breaches'], ['/app/developers', 'developers'], ['/app', 'overview'], ['/app/purposes', 'purposes'], ['/app/people', 'people'], ['/app/assessments', 'assessments'], ['/app/team', 'team'], ['/app/billing', 'billing'], ['/app/agreements', 'agreements'], ['/app/notice', 'notice'], ['/app/notice/ta', 'tamil'], ['/platform', 'platform'], ['/legal/dpa', 'dpa']]) {
+  for (const [path, name] of [['/', 'home'], ['/signup', 'signup'], ['/account', 'account'], ['/app/settings', 'settings'], ['/app/requests', 'requests'], ['/app/breaches', 'breaches'], ['/app/developers', 'developers'], ['/app', 'overview'], ['/app/purposes', 'purposes'], ['/app/people', 'people'], ['/app/assessments', 'assessments'], ['/app/team', 'team'], ['/app/agreements', 'agreements'], ['/app/notice', 'notice'], ['/app/notice/ta', 'tamil'], ['/platform', 'platform'], ['/legal/dpa', 'dpa']]) {
     const r = await staff.goto(URL_ + path); assert.equal(r.status(), 200, path); assert.equal(await staff.locator('text=This page could not be opened').count(), 0, path)
     await staff.screenshot({ path: `${SHOTS}/${name}.png` }); await noOverflow(staff, path)
     await staff.setViewportSize({ width: 390, height: 844 }); await new Promise(r => setTimeout(r, 250)); await noOverflow(staff, path + ' (phone)'); await staff.screenshot({ path: `${SHOTS}/${name}-phone.png` }); await staff.setViewportSize({ width: 1200, height: 850 })

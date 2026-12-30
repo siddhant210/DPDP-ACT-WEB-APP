@@ -12,7 +12,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     ['Daily work', [['/app', 'Overview'], ...(handle ? [['/app/people', 'People'], ['/app/requests', 'Requests']] as [string, string][] : []), ['/app/breaches', 'Breaches']]],
     ['Your setup', [['/app/purposes', 'Purposes'], ['/app/notice', 'Notice'], ['/app/data', 'Data map'], ['/app/vendors', 'Vendors']]],
     ['Proof', [['/app/assessments', 'Assessments'], ['/app/audit', 'Audit log'], ['/app/agreements', 'Agreements']]],
-    ['Organisation', [...(admin ? [['/app/settings', 'Settings'], ['/app/team', 'Team'], ['/app/developers', 'Developers']] as [string, string][] : []), ...(can(s.role, 'own') ? [['/app/billing', 'Billing']] as [string, string][] : [])]],
+    ['Organisation', [...(admin ? [['/app/settings', 'Settings'], ['/app/team', 'Team'], ['/app/developers', 'Developers']] as [string, string][] : [])]],
   ]
   return <Shell app={APP_NAME} org={s.org.name} person={s.name} groups={groups}>{children}</Shell>
 }
