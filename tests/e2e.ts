@@ -159,6 +159,11 @@ try {
   const { p: rival, portal: portal2 } = await business('Rival Shop', 'bob@rival.example', 'ecommerce')
   await rival.goto(staff.url()); assert.ok(!/Lost laptop/.test(await rival.content()))
   await rival.goto(`${URL_}/app/people/${kid.principal_id}`); assert.ok(!/Tara/.test(await rival.content()))
+  await staff.goto(URL_ + '/platform'); const mine = staff.locator('.card', { hasText: 'Asha Clinic Pvt Ltd' }); await mine.locator('text=Agreements signed').waitFor()
+  await mine.locator('summary:text("Signed agreements")').click(); assert.equal(await mine.locator('a[href*="/platform/agreement/"]').count(), 2); await staff.screenshot({ path: SHOTS + '/signed.png' })
+  await mine.locator('a:text("Data Processing Agreement")').click(); await staff.waitForSelector('text=Text matches'); const signedUrl = staff.url(); await staff.screenshot({ path: SHOTS + '/agreement.png' })
+  await staff.setViewportSize({ width: 390, height: 844 }); await noOverflow(staff, 'signed agreement'); await staff.screenshot({ path: SHOTS + '/agreement-phone.png' }); await staff.setViewportSize({ width: 1200, height: 850 })
+  await rival.goto(signedUrl); await rival.waitForURL('**/account')
   await rival.goto(URL_ + '/platform'); await rival.waitForURL('**/account')
   await c.goto(portal2); await c.waitForSelector('[name=contact]') // a session at one business is not valid at another
   assert.equal((await fetch(URL_ + '/app/export/consents')).status, 403)
